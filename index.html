@@ -1,0 +1,1376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#F9F8F6" />
+<title>PromptBench · Live AI workshop quiz</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23171717'/%3E%3Cpath d='M16 8l8 15H8z' fill='%23C25E3A'/%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  :root {
+    --bg: #F9F8F6; --card: #FFFFFF; --line: #E7E5E4; --ink: #171717; --muted: #57534E;
+    --accent: #C25E3A; --accent-hover: #AE5231;
+    --a: #C25E3A; --b: #2563EB; --c: #0D9488; --d: #7C3AED; --ok: #16A34A; --bad: #DC2626;
+    --shadow: 0 1px 2px rgba(23,23,23,.04), 0 4px 12px rgba(23,23,23,.04), 0 16px 40px -12px rgba(23,23,23,.08);
+  }
+  * { -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: Inter, system-ui, sans-serif; color: var(--ink); background-color: var(--bg); min-height: 100dvh;
+    background-image:
+      radial-gradient(900px 600px at 0% 0%, rgba(194,94,58,.10), transparent 60%),
+      radial-gradient(900px 600px at 100% 0%, rgba(37,99,235,.08), transparent 60%);
+    background-attachment: fixed;
+  }
+  h1, h2, h3, .font-head { font-family: 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: -.02em; }
+  .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); }
+  [hidden] { display: none !important; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: .5rem; font-weight: 600;
+    border-radius: 12px; padding: .65rem 1.1rem; border: 1px solid transparent; cursor: pointer; user-select: none;
+    transition: transform .12s ease, box-shadow .12s ease, background-color .15s ease, border-color .15s ease;
+  }
+  .btn:hover:not(:disabled) { transform: translateY(-1px); }
+  .btn:active:not(:disabled) { transform: translateY(1px) scale(.985); box-shadow: none; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 2px 0 #96452A, 0 8px 18px -8px rgba(194,94,58,.6); }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn-ink { background: var(--ink); color: #fff; box-shadow: 0 2px 0 #000, 0 8px 18px -8px rgba(23,23,23,.5); }
+  .btn-ink:hover:not(:disabled) { background: #2b2b2b; }
+  .btn-soft { background: #fff; color: var(--ink); border-color: var(--line); box-shadow: 0 1px 2px rgba(23,23,23,.06); }
+  .btn-soft:hover:not(:disabled) { border-color: #D6D3D1; background: #FDFCFB; }
+  .btn-sm { padding: .4rem .75rem; font-size: .85rem; border-radius: 10px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .field { width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: .75rem .9rem; transition: border-color .15s, box-shadow .15s; }
+  .field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(194,94,58,.15); }
+
+  .toggle { display: inline-flex; align-items: center; gap: .5rem; font-size: .82rem; font-weight: 600; cursor: pointer; }
+  .toggle .track { width: 38px; height: 22px; border-radius: 999px; background: #D6D3D1; position: relative; transition: background .2s; }
+  .toggle .track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s cubic-bezier(.4,1.4,.5,1); }
+  .toggle[aria-checked="true"] .track { background: var(--accent); }
+  .toggle[aria-checked="true"] .track::after { transform: translateX(16px); }
+
+  .badge { display: inline-flex; align-items: center; gap: .35rem; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: .25rem .7rem; font-size: .8rem; font-weight: 600; }
+  .avatar { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; color: #fff; font-weight: 700; font-size: .8rem; flex: none; }
+
+  .opt-0 { --opt: var(--a); } .opt-1 { --opt: var(--b); } .opt-2 { --opt: var(--c); } .opt-3 { --opt: var(--d); }
+  .sym { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--opt); color: #fff; flex: none; }
+  .sym svg { width: 55%; height: 55%; fill: currentColor; }
+
+  .pad { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 14px; height: min(64dvh, 560px); }
+  .pad button { background: var(--opt); color: #fff; border-radius: 24px; display: grid; place-items: center; border: 0; cursor: pointer; touch-action: manipulation;
+    box-shadow: 0 6px 0 rgba(0,0,0,.22), 0 16px 30px -14px var(--opt); transition: transform .08s, box-shadow .08s, filter .15s; }
+  .pad button:hover:not(:disabled) { filter: brightness(1.06); }
+  .pad button:active:not(:disabled) { transform: translateY(5px); box-shadow: 0 1px 0 rgba(0,0,0,.22); }
+  .pad button:disabled { opacity: .4; }
+  .pad svg { width: 46%; max-width: 110px; fill: #fff; }
+
+  .bar { height: 10px; background: #EEECEA; border-radius: 999px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 100%; background: var(--ink); border-radius: 999px; transition: width .1s linear, background-color .3s; }
+  .bar.urgent > i { background: var(--accent); }
+
+  .pop { animation: popIn .34s cubic-bezier(.2,1.2,.4,1) both; }
+  @keyframes popIn { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }
+  .pulse { animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .rise { animation: rise .6s cubic-bezier(.2,.9,.3,1) both; transform-origin: bottom; }
+  @keyframes rise { from { transform: scaleY(0); } }
+
+  #toasts { position: fixed; top: 70px; right: 14px; z-index: 80; display: flex; flex-direction: column; gap: 8px; width: min(340px, calc(100vw - 28px)); pointer-events: none; }
+  .toast { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--ink); border-radius: 12px; box-shadow: var(--shadow); padding: .7rem .9rem; font-size: .87rem; font-weight: 500; animation: popIn .3s both; transition: opacity .3s, transform .3s; }
+  .toast.success { border-left-color: var(--ok); } .toast.error { border-left-color: var(--bad); } .toast.warn { border-left-color: #D97706; }
+  .toast.out { opacity: 0; transform: translateX(20px); }
+
+  .overlay { position: fixed; inset: 0; z-index: 60; background: rgba(23,23,23,.45); backdrop-filter: blur(4px); display: grid; place-items: center; padding: 16px; }
+  .overlay > .card { max-height: calc(100dvh - 32px); overflow: auto; width: 100%; }
+
+  .qr { background: #fff; padding: 12px; border: 1px solid var(--line); border-radius: 16px; display: inline-block; }
+  .qr img, .qr canvas { width: 100% !important; height: auto !important; }
+
+  .confetti { position: fixed; top: -14px; z-index: 50; pointer-events: none; width: 9px; height: 14px; border-radius: 2px; animation: fall linear forwards; }
+  @keyframes fall { to { transform: translate3d(var(--dx), 108vh, 0) rotate(var(--rot)); } }
+
+  @media (prefers-reduced-motion: reduce) { .pop, .rise, .pulse, .toast { animation: none; } .confetti { display: none; } }
+</style>
+</head>
+<body class="flex flex-col">
+
+<!-- ═════════════ Landing (static markup: paints before any JavaScript runs) ═════════════ -->
+<main id="view-landing" class="flex-1 w-full max-w-5xl mx-auto px-4 py-8 md:py-14 pop">
+  <div class="flex items-center gap-3 mb-8">
+    <span class="avatar" style="background:var(--ink);width:44px;height:44px">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 4l9 16H3z" fill="#C25E3A"/></svg>
+    </span>
+    <div>
+      <div class="font-head text-xl font-extrabold">PromptBench</div>
+      <div class="muted text-sm">Live quizzes for teams learning applied AI</div>
+    </div>
+  </div>
+
+  <div class="grid md:grid-cols-2 gap-6 items-stretch">
+    <section class="card p-6 md:p-8">
+      <h1 class="text-2xl font-extrabold">Join a Live Session</h1>
+      <p class="muted text-sm mt-1 mb-6">Enter the code shown on the main screen.</p>
+      <form id="join-form" class="space-y-4" novalidate>
+        <label class="block">
+          <span class="text-sm font-semibold">Session Code</span>
+          <input id="join-pin" class="field mono mt-1 text-center text-3xl font-bold tracking-[.35em]" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="000000" autocomplete="off" />
+        </label>
+        <label class="block">
+          <span class="text-sm font-semibold">Display Name</span>
+          <input id="join-name" class="field mt-1" maxlength="20" placeholder="e.g. Priya" autocomplete="nickname" />
+        </label>
+        <button id="join-btn" class="btn btn-primary w-full text-base py-3" type="submit">Join Session</button>
+      </form>
+    </section>
+
+    <section class="card p-6 md:p-8 flex flex-col">
+      <h2 class="text-2xl font-extrabold">Host on Main Screen</h2>
+      <p class="muted text-sm mt-1 mb-6">For facilitators running the room.</p>
+      <ul class="space-y-3 text-sm flex-1">
+        <li class="flex gap-3"><b style="color:var(--a)">▲</b><span>Participants join by QR code or 6-digit PIN. No accounts.</span></li>
+        <li class="flex gap-3"><b style="color:var(--b)">◆</b><span>Five applied-AI questions ready to go, fully editable.</span></li>
+        <li class="flex gap-3"><b style="color:var(--c)">●</b><span>Speed-based scoring with private rankings on each phone.</span></li>
+        <li class="flex gap-3"><b style="color:var(--d)">■</b><span>You choose when the leaderboard goes on the big screen.</span></li>
+      </ul>
+      <button id="host-btn" class="btn btn-ink w-full text-base py-3 mt-8">Host a Session</button>
+    </section>
+  </div>
+</main>
+
+<div id="view-host" class="flex-1 w-full" hidden></div>
+<div id="view-player" class="flex-1 w-full" hidden></div>
+
+<footer class="py-3 text-center text-xs muted">
+  <span class="inline-flex items-center gap-2">
+    <span id="conn-dot" class="inline-block w-2 h-2 rounded-full pulse" style="background:#F59E0B"></span>
+    <span id="conn-text">Connecting session...</span>
+  </span>
+</footer>
+
+<div id="toasts" aria-live="polite"></div>
+<div id="modal-root"></div>
+
+<script type="module">
+/* ╔══════════════════════════════════════════════════════════════════════════╗
+   ║  FIREBASE CONFIG — PASTE YOUR PROJECT CREDENTIALS HERE                   ║
+   ╚══════════════════════════════════════════════════════════════════════════╝
+   1. console.firebase.google.com → Add project → add a Web app (</>).
+   2. Authentication → Sign-in method → enable "Anonymous".
+   3. Firestore Database → Create database.
+   4. Firestore → Rules → paste the rules below → Publish.
+   5. Copy the web app config over the placeholders.                          */
+const firebaseConfig = {
+  apiKey:            "YOUR_API_KEY",
+  authDomain:        "YOUR_PROJECT_ID.firebaseapp.com",
+  projectId:         "YOUR_PROJECT_ID",
+  storageBucket:     "YOUR_PROJECT_ID.firebasestorage.app",
+  messagingSenderId: "YOUR_SENDER_ID",
+  appId:             "YOUR_APP_ID"
+};
+
+/* ── Firestore security rules (paste into the Firebase console) ─────────────
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /games/{pin} {
+      function signedIn() { return request.auth != null; }
+      function isHost() {
+        return signedIn() && get(/databases/$(database)/documents/games/$(pin)).data.hostUid == request.auth.uid;
+      }
+      allow get: if signedIn();
+      allow create: if signedIn() && request.resource.data.hostUid == request.auth.uid;
+      allow update, delete: if signedIn() && resource.data.hostUid == request.auth.uid;
+
+      match /players/{uid} {
+        allow read: if signedIn() && (request.auth.uid == uid || isHost());
+        allow create: if signedIn() && request.auth.uid == uid
+                      && request.resource.data.score == 0
+                      && request.resource.data.name is string
+                      && request.resource.data.name.size() <= 40;
+        allow update: if isHost() || (signedIn() && request.auth.uid == uid
+                      && !request.resource.data.diff(resource.data).affectedKeys()
+                           .hasAny(['score', 'streak', 'correctCount', 'last']));
+        allow delete: if isHost() || (signedIn() && request.auth.uid == uid);
+      }
+      match /presence/{uid} {
+        allow read: if isHost();
+        allow write: if signedIn() && request.auth.uid == uid;
+      }
+      match /answers/{answerId} {
+        allow read: if isHost() || (signedIn() && answerId.matches('.*_' + request.auth.uid));
+        allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+                      && answerId == request.resource.data.roundId + '_' + request.auth.uid;
+      }
+    }
+  }
+}
+──────────────────────────────────────────────────────────────────────────── */
+
+const SDK = "https://www.gstatic.com/firebasejs/11.6.1";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = (n) => Number(n || 0).toLocaleString("en-US");
+const secs = (ms) => (ms / 1000).toFixed(2) + "s";
+const uidRandom = () => Math.random().toString(36).slice(2, 10);
+const store = {
+  get(area, key, fallback = null) { try { return JSON.parse(area.getItem(key)) ?? fallback; } catch { return fallback; } },
+  set(area, key, value) { try { area.setItem(key, JSON.stringify(value)); } catch { /* storage blocked */ } },
+  del(area, key) { try { area.removeItem(key); } catch { /* storage blocked */ } }
+};
+const SESSION_KEY = "promptbench.session";
+
+/* ═════════════════════════ Symbols & helpers ═════════════════════════ */
+const OPTIONS = [
+  { letter: "A", name: "Triangle", path: '<path d="M12 3l10 18H2z"/>' },
+  { letter: "B", name: "Diamond",  path: '<path d="M12 2l10 10-10 10L2 12z"/>' },
+  { letter: "C", name: "Circle",   path: '<circle cx="12" cy="12" r="10"/>' },
+  { letter: "D", name: "Square",   path: '<rect x="3" y="3" width="18" height="18" rx="2"/>' }
+];
+const svg = (i) => `<svg viewBox="0 0 24 24" aria-hidden="true">${OPTIONS[i].path}</svg>`;
+const sym = (i, size = 44) => `<span class="sym opt-${i}" style="width:${size}px;height:${size}px">${svg(i)}</span>`;
+const initials = (name) => String(name || "?").trim().split(/\s+/).slice(0, 2).map((w) => Array.from(w)[0] || "").join("").toUpperCase() || "?";
+const avatar = (name, id = name) => {
+  const colors = ["#C25E3A", "#2563EB", "#0D9488", "#7C3AED", "#B45309", "#BE185D", "#171717"];
+  let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return `<span class="avatar" style="background:${colors[h % colors.length]}">${esc(initials(name))}</span>`;
+};
+const rankOf = (standings, score) => 1 + standings.filter((p) => p.s > score).length;
+
+/* ═════════════════════════ Toasts, modals, clipboard ═════════════════ */
+function toast(message, type = "info", ms = 3600) {
+  const el = document.createElement("div");
+  el.className = `toast ${type}`;
+  el.textContent = message;
+  const box = $("#toasts");
+  box.appendChild(el);
+  while (box.children.length > 4) box.firstChild.remove();
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 300); }, ms);
+}
+
+function openModal(html, { wide = false } = {}) {
+  closeModal();
+  const wrap = document.createElement("div");
+  wrap.className = "overlay";
+  wrap.innerHTML = `<div class="card p-5 md:p-7 pop" role="dialog" aria-modal="true" style="max-width:${wide ? 820 : 460}px">${html}</div>`;
+  wrap.addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeModal(); });
+  $("#modal-root").appendChild(wrap);
+  return wrap;
+}
+const closeModal = () => { $("#modal-root").innerHTML = ""; };
+const modalOpen = () => !!$("#modal-root").firstChild;
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#deck-list")) closeModal(); });
+
+function confirmModal(title, body, okLabel) {
+  return new Promise((resolve) => {
+    const m = openModal(`
+      <h3 class="text-xl font-extrabold">${esc(title)}</h3>
+      <p class="muted text-sm mt-2">${esc(body)}</p>
+      <div class="flex justify-end gap-2 mt-6">
+        <button class="btn btn-soft" data-r="0">Cancel</button>
+        <button class="btn btn-primary" data-r="1">${esc(okLabel)}</button>
+      </div>`);
+    m.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-r]");
+      if (b) { closeModal(); resolve(b.dataset.r === "1"); }
+    });
+  });
+}
+
+async function copyText(text, label) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const t = document.createElement("textarea");
+    t.value = text; document.body.appendChild(t); t.select();
+    const ok = document.execCommand("copy"); t.remove();
+    if (!ok) return toast("Could not copy. Select and copy it manually.", "error");
+  }
+  toast(`${label} copied`, "success", 2000);
+}
+
+function confetti(count = 140) {
+  const colors = ["#C25E3A", "#2563EB", "#0D9488", "#7C3AED", "#F59E0B"];
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement("i");
+    p.className = "confetti";
+    const dur = 2.6 + Math.random() * 2.4, delay = Math.random() * 1.8;
+    p.style.cssText = `left:${Math.random() * 100}vw;background:${colors[i % colors.length]};animation-duration:${dur}s;animation-delay:${delay}s;--dx:${(Math.random() - .5) * 220}px;--rot:${(Math.random() - .5) * 1200}deg`;
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), (dur + delay) * 1000 + 100);
+  }
+}
+
+/* ═════════════════════════ Synthesized audio ═════════════════════════ */
+const sound = {
+  ctx: null,
+  enabled: true,
+  unlock() {
+    try {
+      this.ctx ||= new (window.AudioContext || window.webkitAudioContext)();
+      if (this.ctx.state === "suspended") this.ctx.resume();
+    } catch { /* no audio support */ }
+  },
+  tone(freq, start = 0, dur = .12, type = "sine", vol = .12, slideTo = null) {
+    if (!this.enabled || !this.ctx || this.ctx.state !== "running") return;
+    const t = this.ctx.currentTime + start;
+    const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(vol, t + .012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(gain).connect(this.ctx.destination);
+    osc.start(t); osc.stop(t + dur + .02);
+  },
+  join()    { this.tone(523, 0, .1); this.tone(784, .08, .16); },
+  tap()     { this.tone(420, 0, .07, "triangle", .18, 620); },
+  reveal()  { [392, 494, 587].forEach((f, i) => this.tone(f, i * .07, .22, "triangle")); },
+  correct() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, .3 + i * .08, .2)); },
+  wrong()   { this.tone(220, .3, .25, "sawtooth", .07, 140); this.tone(165, .5, .3, "sawtooth", .07, 110); },
+  fanfare() {
+    [[523, 0], [523, .16], [523, .32], [659, .48], [784, .8], [659, 1.04], [784, 1.2]].forEach(([f, t]) => this.tone(f, t, .3, "triangle", .14));
+    [1047, 784, 659, 523].forEach((f) => this.tone(f, 1.45, 1.2, "triangle", .08));
+  }
+};
+["pointerdown", "keydown"].forEach((ev) => document.addEventListener(ev, () => sound.unlock(), { passive: true }));
+
+/* ═════════════════════════ Question deck ═════════════════════════ */
+const SAMPLE_DECK = [
+  { text: "In a Claude prompt, why put background material inside <context> tags and the request inside <task> tags?",
+    options: ["It switches on a hidden API mode", "It clearly separates reference material from instructions", "Claude rejects prompts that have no XML", "It lowers the price per token"], correct: 1, time: 30 },
+  { text: "Which description best fits Gemini's long-context multimodal models?",
+    options: ["Text only, with a 4K token window", "Converts every image to text with separate OCR first", "Natively reads text, images, audio and video in a 1M+ token window", "Accepts video only as a list of subtitles"], correct: 2, time: 25 },
+  { text: "You need an LLM to return strictly consistent JSON. Which prompting approach helps most?",
+    options: ["Few-shot examples that show the exact output schema", "Raising the temperature to its maximum", "Asking it politely to be careful", "Removing all formatting instructions"], correct: 0, time: 25 },
+  { text: "Which is the most effective way to reduce hallucinations about your company's internal policies?",
+    options: ["Tell the model to sound more confident", "Use a longer system persona", "Ask the same question three times", "Ground answers in retrieved source documents (RAG) and require citations"], correct: 3, time: 30 },
+  { text: "What mainly distinguishes an AI agent workflow from a single-turn chat?",
+    options: ["Agents always use a larger model", "Agents plan, call tools, check results and iterate toward a goal", "Agents never need human review", "Agents answer in one pass without any context"], correct: 1, time: 30 }
+];
+const clampTime = (v) => Math.min(600, Math.max(3, Math.round(Number(v)) || 20));
+const validDeck = (d) => Array.isArray(d) && d.length > 0 && d.every((q) => q && typeof q.text === "string" && Array.isArray(q.options) && q.options.length === 4 && q.correct >= 0 && q.correct < 4);
+const savedDeck = store.get(localStorage, "promptbench.deck");
+let deck = structuredClone(validDeck(savedDeck) ? savedDeck : SAMPLE_DECK);
+
+/* ═════════════════════════ Firebase (silent background connect) ══════ */
+let fs, db, uid = null, authPromise = null;
+
+function setStatus(color, text, pulsing = false) {
+  $("#conn-dot").style.background = color;
+  $("#conn-dot").classList.toggle("pulse", pulsing);
+  $("#conn-text").textContent = text;
+}
+const configured = () => !firebaseConfig.apiKey.startsWith("YOUR_");
+
+async function connect() {
+  if (!configured()) {
+    setStatus("#F59E0B", "Setup needed: add your Firebase config in index.html");
+    throw new Error("Add your Firebase credentials to firebaseConfig in index.html first.");
+  }
+  setStatus("#F59E0B", "Connecting session...", true);
+  const [appMod, authMod, fsMod] = await Promise.all(["app", "auth", "firestore"].map((n) => import(`${SDK}/firebase-${n}.js`)));
+  fs = fsMod;
+  const app = appMod.getApps()[0] || appMod.initializeApp(firebaseConfig);
+  // Per-tab identity: a refresh keeps your seat, and separate tabs act as separate participants.
+  let auth;
+  try { auth = authMod.initializeAuth(app, { persistence: authMod.browserSessionPersistence }); }
+  catch { auth = authMod.getAuth(app); }
+  db = fs.getFirestore(app);
+  await auth.authStateReady();
+  const user = auth.currentUser || (await authMod.signInAnonymously(auth)).user;
+  uid = user.uid;
+  setStatus("#10B981", "Session Ready");
+}
+function startAuth() {
+  authPromise = connect();
+  authPromise.catch((err) => {
+    console.error(err);
+    if (configured()) setStatus("#DC2626", "Offline: could not connect");
+    authPromise = null;
+  });
+  return authPromise;
+}
+/** Resolves once signed in; gives up after 12 seconds. */
+function ensureReady() {
+  if (uid) return Promise.resolve();
+  const pending = authPromise || startAuth();
+  let timer;
+  return Promise.race([
+    pending,
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Connection timed out. Check your network and try again.")), 12000); })
+  ]).finally(() => clearTimeout(timer));
+}
+window.addEventListener("offline", () => setStatus("#DC2626", "Offline: waiting for network"));
+window.addEventListener("online", () => uid && setStatus("#10B981", "Session Ready"));
+
+const gameRef = (pin) => fs.doc(db, "games", pin);
+const subCol = (pin, name) => fs.collection(db, "games", pin, name);
+const subDoc = (pin, name, id) => fs.doc(db, "games", pin, name, id);
+function fsError(err) {
+  console.error(err);
+  toast(err?.code === "permission-denied" ? "Permission denied. Check your Firestore security rules." : (err?.message || "Something went wrong."), "error", 6000);
+}
+
+function showView(name) {
+  for (const v of ["landing", "host", "player"]) $(`#view-${v}`).hidden = v !== name;
+  window.scrollTo(0, 0);
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   HOST
+   ═════════════════════════════════════════════════════════════════════ */
+const GRACE_MS = 1000;   // lets last-instant answers arrive before scoring
+const STALE_MS = 70000;  // a participant with no heartbeat for this long counts as disconnected
+let host = null;
+
+const prefs = { ranks: false, auto: false, sound: true, ...store.get(localStorage, "promptbench.prefs", {}) };
+const savePrefs = () => store.set(localStorage, "promptbench.prefs", prefs);
+
+function joinUrl(pin) {
+  const custom = store.get(localStorage, "promptbench.publicUrl", "");
+  const url = new URL(custom || location.href);
+  if (!custom) { url.search = ""; url.hash = ""; }
+  url.searchParams.set("pin", pin);
+  return url.toString();
+}
+function drawQR(el, text, size) {
+  el.innerHTML = "";
+  if (!window.QRCode) { el.innerHTML = `<div class="muted text-sm p-6">QR library unavailable. Share the link or PIN instead.</div>`; return; }
+  new window.QRCode(el, { text, width: size, height: size, colorDark: "#171717", colorLight: "#ffffff", correctLevel: window.QRCode.CorrectLevel.M });
+}
+
+async function createSession() {
+  const btn = $("#host-btn");
+  btn.disabled = true; btn.textContent = "Creating session…";
+  try {
+    await ensureReady();
+    let pin = null;
+    for (let tries = 0; tries < 8 && !pin; tries++) {
+      const candidate = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+      const claimed = await fs.runTransaction(db, async (tx) => {
+        if ((await tx.get(gameRef(candidate))).exists()) return false;
+        tx.set(gameRef(candidate), {
+          pin: candidate, hostUid: uid, status: "lobby", questionIndex: -1, totalQuestions: deck.length,
+          roundId: null, timeLimit: 0, correctIndex: null, reveal: null, standings: [], playerCount: 0, createdAt: fs.serverTimestamp()
+        });
+        return true;
+      });
+      if (claimed) pin = candidate;
+    }
+    if (!pin) throw new Error("Could not reserve a session code. Please try again.");
+    startHost(pin);
+  } catch (err) {
+    fsError(err);
+  } finally {
+    btn.disabled = false; btn.textContent = "Host a Session";
+  }
+}
+
+function startHost(pin) {
+  host = {
+    pin, game: null, players: new Map(), seen: new Map(), answers: new Map(), unsubs: [], answersUnsub: null, answersRound: null,
+    screen: "", startedAt: 0, revealing: false, retryAt: 0, busy: false, autoLeft: null, lastTick: Date.now(), peek: false, sentCount: -1, knownPlayers: null
+  };
+  sound.enabled = prefs.sound;
+  store.set(sessionStorage, SESSION_KEY, { role: "host", pin });
+  renderHostShell();
+  showView("host");
+
+  host.unsubs.push(fs.onSnapshot(gameRef(pin), (snap) => {
+    if (!host) return;
+    if (!snap.exists()) { toast("This session no longer exists.", "warn"); return leaveHost(); }
+    host.game = snap.data();
+    if (host.game.status === "question") watchAnswers(host.game.roundId);
+    renderHost();
+  }, fsError));
+
+  host.unsubs.push(fs.onSnapshot(subCol(pin, "players"), (snap) => {
+    if (!host) return;
+    const first = host.knownPlayers === null;
+    host.players = new Map(snap.docs.map((d) => [d.id, { id: d.id, ...d.data() }]));
+    let joined = false;
+    for (const id of host.players.keys()) {
+      if (!host.seen.has(id)) host.seen.set(id, { at: Date.now(), away: false });
+      if (!first && !host.knownPlayers.has(id)) joined = true;
+    }
+    host.knownPlayers = new Set(host.players.keys());
+    if (joined) sound.join();
+    updateHostLive();
+  }, fsError));
+
+  // Heartbeats are timed with the host's own clock, so device clock differences do not matter.
+  host.unsubs.push(fs.onSnapshot(subCol(pin, "presence"), (snap) => {
+    if (!host) return;
+    for (const change of snap.docChanges()) {
+      if (change.type !== "removed") host.seen.set(change.doc.id, { at: Date.now(), away: !!change.doc.data().away });
+    }
+    updateHostLive();
+  }, fsError));
+
+  host.timer = setInterval(hostTick, 100);
+  host.slowTimer = setInterval(updateHostLive, 3000);
+}
+
+function watchAnswers(roundId) {
+  if (host.answersRound === roundId) return;
+  host.answersUnsub?.();
+  host.answersRound = roundId;
+  host.answers = new Map();
+  host.answersUnsub = fs.onSnapshot(fs.query(subCol(host.pin, "answers"), fs.where("roundId", "==", roundId)), (snap) => {
+    if (!host || host.answersRound !== roundId) return;
+    host.answers = new Map(snap.docs.map((d) => [d.data().uid, d.data()]));
+    updateHostLive();
+  }, fsError);
+}
+
+const isConnected = (id) => { const s = host.seen.get(id); return !!s && !s.away && Date.now() - s.at < STALE_MS; };
+const connectedPlayers = () => [...host.players.values()].filter((p) => isConnected(p.id));
+const sortedPlayers = (list) => [...list].sort((a, b) => b.score - a.score || b.correctCount - a.correctCount || (a.joinedAt || 0) - (b.joinedAt || 0));
+const toStandings = (list) => sortedPlayers(list).map((p) => ({ id: p.id, n: p.name, s: p.score || 0, c: p.correctCount || 0 }));
+
+function renderHostShell() {
+  $("#view-host").innerHTML = `
+    <header class="sticky top-0 z-30 backdrop-blur border-b" style="border-color:var(--line);background:rgba(249,248,246,.85)">
+      <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span class="font-head font-extrabold text-lg">Prompt<span style="color:var(--accent)">Bench</span></span>
+        <span class="badge mono">PIN ${esc(host.pin)}</span>
+        <span class="badge"><span class="w-2 h-2 rounded-full" style="background:#10B981"></span><span class="mono" id="h-count">0</span> connected</span>
+        <div class="ml-auto flex flex-wrap items-center gap-3">
+          <button class="toggle" role="switch" data-act="toggle-ranks" aria-checked="${prefs.ranks}"><span class="track"></span>Main Ranks</button>
+          <button class="toggle" role="switch" data-act="toggle-auto" aria-checked="${prefs.auto}"><span class="track"></span>Auto 5s</button>
+          <span class="badge mono" id="h-auto" hidden></span>
+          <button class="btn btn-soft btn-sm" data-act="toggle-sound" aria-label="Toggle sound" id="h-sound">${prefs.sound ? "🔊" : "🔇"}</button>
+          <button class="btn btn-soft btn-sm" data-act="qr">QR</button>
+          <button class="btn btn-soft btn-sm" data-act="exit">Exit</button>
+        </div>
+      </div>
+    </header>
+    <div id="h-stage" class="max-w-6xl mx-auto px-4 py-6"></div>`;
+}
+
+/** Rebuilds the stage only when the screen changes, so live updates never restart animations. */
+function renderHost(force = false) {
+  const g = host.game;
+  if (!g) return;
+  const key = `${g.status}:${g.roundId}`;
+  if (host.screen !== key || force) {
+    const changed = host.screen !== key;
+    host.screen = key;
+    if (changed) {
+      host.peek = false;
+      host.revealing = false;
+      host.autoLeft = (g.status === "reveal" || g.status === "leaderboard") && prefs.auto ? 5000 : null;
+      if (g.status === "question") {
+        const t = store.get(sessionStorage, "promptbench.hostRound");
+        host.startedAt = t?.roundId === g.roundId ? t.at : Date.now();
+        store.set(sessionStorage, "promptbench.hostRound", { roundId: g.roundId, at: host.startedAt });
+      }
+    }
+    const stage = $("#h-stage");
+    if (g.status === "lobby") stage.innerHTML = lobbyHTML();
+    else if (g.status === "question") stage.innerHTML = questionHTML(g);
+    else if (g.status === "reveal") stage.innerHTML = revealHTML(g);
+    else if (g.status === "leaderboard") stage.innerHTML = leaderboardHTML(g);
+    else if (g.status === "podium") stage.innerHTML = podiumHTML(g);
+    if (g.status === "lobby") drawQR($("#h-qr"), joinUrl(host.pin), 480);
+    if (changed) {
+      window.scrollTo(0, 0);
+      if (g.status === "reveal") sound.reveal();
+      if (g.status === "podium") { sound.fanfare(); confetti(); }
+    }
+  }
+  updateHostLive();
+}
+
+const lobbyHTML = () => `
+  <div class="grid lg:grid-cols-[380px_1fr] gap-6 pop">
+    <section class="card p-6 text-center">
+      <p class="muted text-sm font-semibold">Scan to join</p>
+      <button class="qr mt-3 w-64 max-w-full cursor-zoom-in" data-act="qr" aria-label="Enlarge QR code"><div id="h-qr"></div></button>
+      <p class="muted text-xs mt-4 uppercase tracking-widest">Session PIN</p>
+      <p class="mono text-5xl font-extrabold tracking-[.14em] mt-1">${esc(host.pin)}</p>
+      <div class="flex gap-2 justify-center mt-4">
+        <button class="btn btn-soft btn-sm" data-act="copy-pin">Copy PIN</button>
+        <button class="btn btn-soft btn-sm" data-act="copy-link">Copy Join Link</button>
+      </div>
+      <div class="border-t mt-5 pt-4 flex items-center justify-between" style="border-color:var(--line)">
+        <span class="text-sm muted"><b class="mono" style="color:var(--ink)">${deck.length}</b> question${deck.length === 1 ? "" : "s"}</span>
+        <button class="btn btn-soft btn-sm" data-act="edit-deck">Edit Deck</button>
+      </div>
+      <button class="btn btn-primary w-full mt-4 text-base py-3" data-act="start">Start Session</button>
+    </section>
+    <section class="card p-6">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xl font-extrabold">Waiting Room</h2>
+        <span class="badge mono" id="h-roomcount">0</span>
+      </div>
+      <div id="h-room" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 mt-5"></div>
+    </section>
+  </div>`;
+
+const questionHTML = (g) => {
+  const q = deck[g.questionIndex];
+  if (!q) return `<p class="card p-6">This question is no longer in the deck. Use Exit and start a new session.</p>`;
+  return `
+  <div class="pop">
+    <div class="flex flex-wrap items-center gap-3 mb-3">
+      <span class="badge mono">Q ${g.questionIndex + 1} / ${g.totalQuestions}</span>
+      <span class="badge"><span class="mono" id="h-answers">0 / 0</span> answered</span>
+      <span class="ml-auto mono text-3xl font-extrabold" id="h-time">${g.timeLimit}s</span>
+      <button class="btn btn-ink btn-sm" data-act="reveal">Reveal Early</button>
+    </div>
+    <div class="bar" id="h-bar"><i></i></div>
+    <div class="card p-8 md:p-12 mt-5 text-center">
+      <h2 class="text-2xl md:text-4xl font-bold leading-snug break-words">${esc(q.text)}</h2>
+    </div>
+    <div class="grid sm:grid-cols-2 gap-4 mt-5">
+      ${q.options.map((o, i) => `
+        <div class="card p-5 flex items-center gap-4 opt-${i}" style="border-left:6px solid var(--opt)">
+          ${sym(i, 52)}<span class="text-lg md:text-xl font-semibold break-words min-w-0">${esc(o)}</span>
+        </div>`).join("")}
+    </div>
+  </div>`;
+};
+
+const rankRows = (list, total) => list.length ? list.map((p, i) => `
+  <tr class="border-t" style="border-color:var(--line)">
+    <td class="py-2 pr-2 mono font-bold w-10">${rankOf(list, p.s)}</td>
+    <td class="py-2"><div class="flex items-center gap-3">${avatar(p.n, p.id)}<span class="font-semibold break-all">${esc(p.n)}</span></div></td>
+    <td class="py-2 mono muted text-right">${p.c}/${total}</td>
+    <td class="py-2 mono font-bold text-right pl-3">${fmt(p.s)}</td>
+  </tr>`).join("") : `<tr><td class="muted py-3">No participants yet.</td></tr>`;
+
+const rankTable = (list, total) => `
+  <table class="w-full text-sm">
+    <thead><tr class="muted text-xs uppercase tracking-wider text-left"><th class="pb-2">#</th><th class="pb-2">Player</th><th class="pb-2 text-right">Accuracy</th><th class="pb-2 text-right">Score</th></tr></thead>
+    <tbody>${rankRows(list, total)}</tbody>
+  </table>`;
+
+const nextLabel = (g) => {
+  const last = g.questionIndex + 1 >= g.totalQuestions;
+  if (g.status === "reveal" && prefs.ranks && !last) return "Show Rankings";
+  return last ? "Show Final Podium" : "Next Question";
+};
+
+const revealHTML = (g) => {
+  const q = deck[g.questionIndex] || { text: "", options: ["", "", "", ""] };
+  const r = g.reveal || { distribution: [0, 0, 0, 0], fastest: null };
+  const max = Math.max(1, ...r.distribution);
+  const answered = g.questionIndex + 1; // rounds played so far
+  return `
+  <div class="pop">
+    <div class="flex flex-wrap items-center gap-3 mb-4">
+      <span class="badge mono">Q ${g.questionIndex + 1} / ${g.totalQuestions}</span>
+      <div class="ml-auto flex gap-2">
+        <button class="btn btn-soft" data-act="peek" id="h-peek" ${prefs.ranks ? "hidden" : ""}>${host.peek ? "Hide Rankings" : "Peek Rankings"}</button>
+        <button class="btn btn-ink" data-act="next">${nextLabel(g)}</button>
+      </div>
+    </div>
+    <div id="h-drawer" class="card p-5 mb-4 pop" ${host.peek && !prefs.ranks ? "" : "hidden"}>
+      <h3 class="font-bold mb-3">Top 5 standings</h3>
+      ${rankTable((g.standings || []).slice(0, 5), answered)}
+    </div>
+    <div class="card p-5 mb-4" style="background:linear-gradient(100deg,#FFF7ED,#fff)">
+      ${r.fastest ? `
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="font-head font-extrabold text-lg">⚡ Fastest Correct</span>
+          ${avatar(r.fastest.name, r.fastest.id)}<span class="font-bold text-lg break-all">${esc(r.fastest.name)}</span>
+          <span class="ml-auto mono font-bold">${secs(r.fastest.elapsedMs)}</span>
+          <span class="badge mono" style="color:var(--accent)">+${fmt(r.fastest.points)} pts</span>
+        </div>` : `<p class="font-semibold">No correct answers this round.</p>`}
+    </div>
+    <h2 class="text-xl md:text-2xl font-bold mb-4 break-words">${esc(q.text)}</h2>
+    <div class="card p-5 mb-4">
+      <p class="muted text-xs uppercase tracking-widest mb-3">Response distribution</p>
+      <div class="grid grid-cols-4 gap-4 items-end" style="height:220px">
+        ${r.distribution.map((n, i) => `
+          <div class="h-full flex flex-col justify-end items-center gap-2 opt-${i}">
+            <span class="mono font-bold">${n}${i === g.correctIndex ? " ✓" : ""}</span>
+            <div class="w-full max-w-[110px] rounded-t-xl rise" style="height:${Math.max(3, (n / max) * 70)}%;background:var(--opt);opacity:${i === g.correctIndex ? 1 : .3}"></div>
+            ${sym(i, 34)}
+          </div>`).join("")}
+      </div>
+    </div>
+    <div class="grid sm:grid-cols-2 gap-3">
+      ${q.options.map((o, i) => {
+        const ok = i === g.correctIndex;
+        return `<div class="card p-4 flex items-center gap-3 opt-${i}" style="${ok ? "border:2px solid var(--ok);background:#F0FDF4" : "opacity:.55"}">
+          ${sym(i, 40)}<span class="font-semibold flex-1 min-w-0 break-words">${esc(o)}</span>
+          ${ok ? `<span class="font-extrabold text-xl" style="color:var(--ok)" aria-label="Correct answer">✓</span>` : ""}
+        </div>`;
+      }).join("")}
+    </div>
+  </div>`;
+};
+
+const leaderboardHTML = (g) => `
+  <div class="max-w-3xl mx-auto pop">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-3xl font-extrabold">Leaderboard</h2>
+      <button class="btn btn-ink" data-act="next">${nextLabel(g)}</button>
+    </div>
+    <div class="card p-5">${rankTable((g.standings || []).slice(0, 10), g.questionIndex + 1)}</div>
+  </div>`;
+
+const podiumHTML = (g) => {
+  const list = g.standings || [];
+  const spot = (i, medal, height, color) => {
+    const p = list[i];
+    return `<div class="flex flex-col items-center justify-end w-1/3 max-w-[190px] pop" style="animation-delay:${(3 - i) * .25}s">
+      ${p ? `<span class="text-4xl">${medal}</span>${avatar(p.n, p.id)}
+        <span class="font-bold mt-1 text-center break-all">${esc(p.n)}</span>
+        <span class="mono text-sm muted">${fmt(p.s)} pts</span>` : `<span class="muted text-sm">—</span>`}
+      <div class="w-full rounded-t-2xl mt-2 grid place-items-center text-white font-head font-extrabold text-3xl" style="height:${height}px;background:${color}">${i + 1}</div>
+    </div>`;
+  };
+  return `
+  <div class="max-w-3xl mx-auto pop">
+    <h2 class="text-3xl md:text-4xl font-extrabold text-center mb-6">Final Podium</h2>
+    <div class="flex items-end justify-center gap-3">
+      ${spot(1, "🥈", 110, "#8A8580")}${spot(0, "🥇", 160, "#C25E3A")}${spot(2, "🥉", 80, "#92602F")}
+    </div>
+    <div class="card p-5 mt-6">${rankTable(list, g.totalQuestions)}</div>
+    <div class="text-center mt-5"><button class="btn btn-primary text-base px-8" data-act="again">Play Again</button></div>
+  </div>`;
+};
+
+/** Updates counters and the waiting room in place. */
+function updateHostLive() {
+  if (!host) return;
+  const connected = connectedPlayers();
+  $("#h-count").textContent = connected.length;
+
+  const room = $("#h-room");
+  if (room) {
+    const list = [...host.players.values()].sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
+    $("#h-roomcount").textContent = list.length;
+    const html = list.map((p) => `
+      <div class="border rounded-2xl p-3 flex items-center gap-3 ${isConnected(p.id) ? "" : "opacity-40"}" style="border-color:var(--line)">
+        ${avatar(p.name, p.id)}<span class="font-semibold text-sm truncate">${esc(p.name)}</span>
+      </div>`).join("") || `<p class="muted text-sm col-span-full py-10 text-center">Waiting for participants to scan in…</p>`;
+    if (room.dataset.html !== html) { room.dataset.html = html; room.innerHTML = html; }
+  }
+
+  const answersEl = $("#h-answers");
+  if (answersEl) {
+    const answered = [...host.answers.keys()].filter((id) => host.players.has(id));
+    const eligible = new Set([...connected.map((p) => p.id), ...answered]);
+    answersEl.textContent = `${answered.length} / ${eligible.size}`;
+  }
+
+  // Share the participant count with phones (lobby card).
+  if (host.game && host.game.status === "lobby" && connected.length !== host.sentCount) {
+    host.sentCount = connected.length;
+    fs.updateDoc(gameRef(host.pin), { playerCount: connected.length }).catch(fsError);
+  }
+}
+
+function hostTick() {
+  if (!host?.game) return;
+  const now = Date.now(), dt = now - host.lastTick, g = host.game;
+  host.lastTick = now;
+
+  if (g.status === "question") {
+    const total = g.timeLimit * 1000, left = total - (now - host.startedAt);
+    const timeEl = $("#h-time"), bar = $("#h-bar");
+    if (timeEl) timeEl.textContent = `${Math.max(0, Math.ceil(left / 1000))}s`;
+    if (bar) {
+      bar.firstElementChild.style.width = `${Math.max(0, Math.min(1, left / total)) * 100}%`;
+      bar.classList.toggle("urgent", left <= 5000);
+    }
+    const connected = connectedPlayers();
+    const everyone = connected.length > 0 && host.answers.size > 0 && connected.every((p) => host.answers.has(p.id));
+    if ((left <= -GRACE_MS || everyone) && now >= host.retryAt) reveal();
+  }
+
+  // Auto-advance countdown; pauses while rankings or a dialog are open.
+  const badge = $("#h-auto");
+  const advancing = (g.status === "reveal" || g.status === "leaderboard") && host.autoLeft !== null;
+  badge.hidden = !advancing;
+  if (advancing) {
+    const paused = modalOpen() || (host.peek && !prefs.ranks);
+    if (!paused && !host.busy) host.autoLeft -= dt;
+    badge.textContent = paused ? "Paused" : `Next in ${Math.max(0, Math.ceil(host.autoLeft / 1000))}s`;
+    if (host.autoLeft <= 0) { host.autoLeft = null; advance(); }
+  }
+}
+
+/** Commits writes in chunks (Firestore batches are limited to 500 operations). */
+async function commitChunks(ops) {
+  for (let i = 0; i < ops.length; i += 450) {
+    const batch = fs.writeBatch(db);
+    ops.slice(i, i + 450).forEach(([ref, data]) => batch.update(ref, data));
+    await batch.commit();
+  }
+}
+
+/** Scores the round. Player updates and the reveal are written together. */
+async function reveal() {
+  const h = host, g = h?.game;
+  if (!g || g.status !== "question" || h.revealing || !deck[g.questionIndex]) return;
+  h.revealing = true;
+  const correct = deck[g.questionIndex].correct;
+  const total = g.timeLimit * 1000;
+  const distribution = [0, 0, 0, 0];
+  const ops = [], after = [];
+  let fastest = null;
+
+  for (const p of h.players.values()) {
+    if (p.last?.roundId === g.roundId) { after.push(p); continue; }   // already scored (retry)
+    const a = h.answers.get(p.id);
+    const answered = !!a && a.choice >= 0 && a.choice < 4;
+    const elapsed = answered ? Math.min(total, Math.max(0, Number(a.elapsedMs) || 0)) : null;
+    const isRight = answered && a.choice === correct;
+    const points = isRight ? Math.round(200 + 800 * (1 - elapsed / total)) : 0;
+    if (answered) distribution[a.choice]++;
+    const update = {
+      score: (p.score || 0) + points,
+      streak: isRight ? (p.streak || 0) + 1 : 0,
+      correctCount: (p.correctCount || 0) + (isRight ? 1 : 0),
+      last: { roundId: g.roundId, answered, correct: isRight, points, elapsedMs: elapsed }
+    };
+    ops.push([subDoc(h.pin, "players", p.id), update]);
+    after.push({ ...p, ...update });
+    if (isRight && (!fastest || elapsed < fastest.elapsedMs)) fastest = { id: p.id, name: p.name, elapsedMs: elapsed, points };
+  }
+  ops.push([gameRef(h.pin), {
+    status: "reveal", correctIndex: correct, reveal: { distribution, fastest },
+    standings: toStandings(after), playerCount: connectedPlayers().length
+  }]);
+
+  try {
+    await commitChunks(ops);
+  } catch (err) {
+    // Usually a participant left mid-write; retry shortly with the refreshed list.
+    console.warn(err);
+    if (err?.code === "permission-denied") fsError(err);
+    h.revealing = false;
+    h.retryAt = Date.now() + 1500;
+  }
+}
+
+async function startQuestion(index) {
+  await fs.updateDoc(gameRef(host.pin), {
+    status: "question", questionIndex: index, totalQuestions: deck.length, roundId: uidRandom(),
+    timeLimit: clampTime(deck[index].time), correctIndex: null, reveal: null, playerCount: connectedPlayers().length
+  });
+}
+
+async function advance() {
+  const g = host?.game;
+  if (!g || host.busy) return;
+  host.busy = true;
+  host.autoLeft = null;
+  try {
+    const last = g.questionIndex + 1 >= deck.length;
+    if (g.status === "reveal" && prefs.ranks && !last) await fs.updateDoc(gameRef(host.pin), { status: "leaderboard" });
+    else if (g.status === "reveal" || g.status === "leaderboard") {
+      if (last) await fs.updateDoc(gameRef(host.pin), { status: "podium" });
+      else await startQuestion(g.questionIndex + 1);
+    }
+  } catch (err) { fsError(err); }
+  finally { if (host) host.busy = false; }
+}
+
+async function playAgain() {
+  try {
+    const ops = [...host.players.keys()].map((id) => [subDoc(host.pin, "players", id), { score: 0, streak: 0, correctCount: 0, last: null }]);
+    ops.push([gameRef(host.pin), {
+      status: "lobby", questionIndex: -1, roundId: null, correctIndex: null, reveal: null, standings: [],
+      totalQuestions: deck.length, playerCount: connectedPlayers().length
+    }]);
+    await commitChunks(ops);
+    toast("Scores reset. Back to the lobby.", "success");
+  } catch (err) { fsError(err); }
+}
+
+function leaveHost() {
+  if (!host) return;
+  host.unsubs.forEach((u) => u());
+  host.answersUnsub?.();
+  clearInterval(host.timer);
+  clearInterval(host.slowTimer);
+  host = null;
+  sound.enabled = true;
+  store.del(sessionStorage, SESSION_KEY);
+  store.del(sessionStorage, "promptbench.hostRound");
+  closeModal();
+  showView("landing");
+}
+
+function qrModal() {
+  const local = () => /^(file:|https?:\/\/(localhost|127\.|\[::1\]))/.test(joinUrl(host.pin));
+  const m = openModal(`
+    <div class="text-center">
+      <h3 class="text-xl font-extrabold">Join on your phone</h3>
+      <div class="qr mt-4 w-full max-w-[360px]"><div id="m-qr"></div></div>
+      <p class="mono text-4xl font-extrabold tracking-[.14em] mt-3">${esc(host.pin)}</p>
+      <p class="mono text-xs muted break-all mt-2" id="m-link"></p>
+      <p class="text-xs mt-2 rounded-lg p-2" id="m-warn" style="background:#FFFBEB;color:#92400E">Phones cannot open this local address. Deploy the page, or enter a public or network URL below.</p>
+    </div>
+    <label class="block mt-4 text-sm font-semibold">Custom public URL (optional)
+      <input id="m-url" class="field mt-1 text-sm font-normal" type="url" placeholder="https://your-site.web.app/" value="${esc(store.get(localStorage, "promptbench.publicUrl", ""))}" />
+    </label>
+    <div class="flex flex-wrap gap-2 mt-4 justify-end">
+      <button class="btn btn-soft" data-close>Close</button>
+      <button class="btn btn-primary" id="m-copy">Copy Mobile Join Link</button>
+    </div>`);
+  const refresh = () => {
+    $("#m-link", m).textContent = joinUrl(host.pin);
+    $("#m-warn", m).hidden = !local();
+    drawQR($("#m-qr", m), joinUrl(host.pin), 720);
+  };
+  $("#m-url", m).addEventListener("change", (e) => {
+    const value = e.target.value.trim();
+    if (value) {
+      try { if (!/^https?:$/.test(new URL(value).protocol)) throw 0; }
+      catch { return toast("Enter a full URL starting with http:// or https://", "error"); }
+    }
+    store.set(localStorage, "promptbench.publicUrl", value);
+    refresh();
+    if ($("#h-qr")) drawQR($("#h-qr"), joinUrl(host.pin), 480);
+  });
+  $("#m-copy", m).addEventListener("click", () => copyText(joinUrl(host.pin), "Join link"));
+  refresh();
+}
+
+function deckEditor() {
+  let draft = structuredClone(deck);
+  const m = openModal(`
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h3 class="text-xl font-extrabold">Question Deck</h3>
+      <button class="btn btn-soft btn-sm" data-e="sample">Restore sample questions</button>
+    </div>
+    <p class="muted text-sm mt-1">Click a symbol to mark the correct answer.</p>
+    <div id="deck-list" class="space-y-4 mt-4"></div>
+    <button class="btn btn-soft w-full mt-4" data-e="add">+ Add question</button>
+    <div class="flex justify-end gap-2 mt-5">
+      <button class="btn btn-soft" data-close>Cancel</button>
+      <button class="btn btn-primary" data-e="save">Save Deck</button>
+    </div>`, { wide: true });
+  const list = $("#deck-list", m);
+  const draw = () => {
+    list.innerHTML = draft.map((q, qi) => `
+      <div class="border rounded-2xl p-4" style="border-color:var(--line)" data-q="${qi}">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <span class="badge mono">Q${qi + 1}</span>
+          <div class="flex items-center gap-2">
+            <label class="flex items-center gap-1 text-sm">⏱
+              <input type="number" min="3" max="600" class="field mono !w-24 !py-1 text-right" data-f="time" value="${esc(q.time)}" aria-label="Time limit in seconds" /> s
+            </label>
+            <button class="btn btn-soft btn-sm" data-e="delete">Delete</button>
+          </div>
+        </div>
+        <textarea class="field text-sm" rows="2" maxlength="300" data-f="text" placeholder="Question">${esc(q.text)}</textarea>
+        <div class="grid sm:grid-cols-2 gap-2 mt-2">
+          ${q.options.map((o, i) => `
+            <div class="flex items-center gap-2">
+              <button class="relative btn !p-0" data-e="correct" data-i="${i}" aria-pressed="${q.correct === i}" aria-label="Mark ${OPTIONS[i].name} correct">
+                ${sym(i, 40)}
+                ${q.correct === i ? `<span class="absolute -top-1 -right-1 w-5 h-5 rounded-full grid place-items-center text-white text-xs border-2 border-white" style="background:var(--ok)">✓</span>` : ""}
+              </button>
+              <input class="field text-sm !py-2" maxlength="160" data-f="opt" data-i="${i}" value="${esc(o)}" placeholder="Option ${OPTIONS[i].letter}" />
+            </div>`).join("")}
+        </div>
+      </div>`).join("") || `<p class="muted text-sm text-center py-4">No questions yet.</p>`;
+  };
+  m.addEventListener("input", (e) => {
+    const card = e.target.closest("[data-q]"), f = e.target.dataset.f;
+    if (!card || !f) return;
+    const q = draft[card.dataset.q];
+    if (f === "opt") q.options[e.target.dataset.i] = e.target.value;
+    else q[f] = e.target.value;
+  });
+  m.addEventListener("focusout", (e) => { if (e.target.dataset.f === "time") e.target.value = draft[e.target.closest("[data-q]").dataset.q].time = clampTime(e.target.value); });
+  m.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-e]");
+    if (!b) return;
+    const qi = Number(b.closest("[data-q]")?.dataset.q);
+    const act = b.dataset.e;
+    if (act === "correct") { draft[qi].correct = Number(b.dataset.i); draw(); }
+    if (act === "delete") { draft.splice(qi, 1); draw(); }
+    if (act === "sample") { draft = structuredClone(SAMPLE_DECK); draw(); }
+    if (act === "add") { draft.push({ text: "", options: ["", "", "", ""], correct: 0, time: 20 }); draw(); list.lastElementChild.scrollIntoView({ behavior: "smooth", block: "center" }); }
+    if (act === "save") {
+      if (!draft.length) return toast("Add at least one question.", "error");
+      const bad = draft.findIndex((q) => !q.text.trim() || q.options.some((o) => !o.trim()));
+      if (bad >= 0) return toast(`Question ${bad + 1} needs text and all four options.`, "error");
+      deck = draft.map((q) => ({ text: q.text.trim(), options: q.options.map((o) => o.trim()), correct: q.correct, time: clampTime(q.time) }));
+      store.set(localStorage, "promptbench.deck", deck);
+      closeModal();
+      renderHost(true);
+      fs.updateDoc(gameRef(host.pin), { totalQuestions: deck.length }).catch(fsError);
+      toast("Deck saved", "success");
+    }
+  });
+  draw();
+}
+
+const hostActions = {
+  "toggle-ranks"(el) {
+    prefs.ranks = !prefs.ranks; savePrefs();
+    el.setAttribute("aria-checked", prefs.ranks);
+    if (host.game?.status === "reveal") { host.peek = false; renderHost(true); }
+  },
+  "toggle-auto"(el) {
+    prefs.auto = !prefs.auto; savePrefs();
+    el.setAttribute("aria-checked", prefs.auto);
+    const s = host.game?.status;
+    host.autoLeft = prefs.auto && (s === "reveal" || s === "leaderboard") ? 5000 : null;
+  },
+  "toggle-sound"(el) {
+    prefs.sound = sound.enabled = !prefs.sound; savePrefs();
+    el.textContent = prefs.sound ? "🔊" : "🔇";
+    sound.tap();
+  },
+  qr: () => qrModal(),
+  async exit() {
+    if (!(await confirmModal("End this session?", "Participants will be disconnected.", "End session")) || !host) return;
+    try { await fs.updateDoc(gameRef(host.pin), { status: "ended" }); } catch (err) { console.warn(err); }
+    leaveHost();
+  },
+  "copy-pin": () => copyText(host.pin, "PIN"),
+  "copy-link": () => copyText(joinUrl(host.pin), "Join link"),
+  "edit-deck": () => deckEditor(),
+  async start(el) {
+    el.disabled = true;
+    if (!host.players.size) toast("Starting with no participants yet.", "warn");
+    try { await startQuestion(0); } catch (err) { el.disabled = false; fsError(err); }
+  },
+  reveal: () => reveal(),
+  next: () => advance(),
+  peek(el) {
+    host.peek = !host.peek;
+    $("#h-drawer").hidden = !host.peek;
+    el.textContent = host.peek ? "Hide Rankings" : "Peek Rankings";
+  },
+  again(el) { el.disabled = true; playAgain(); }
+};
+$("#view-host").addEventListener("click", (e) => {
+  const el = e.target.closest("[data-act]");
+  if (el && host) hostActions[el.dataset.act]?.(el);
+});
+
+/* ═════════════════════════════════════════════════════════════════════
+   PARTICIPANT
+   ═════════════════════════════════════════════════════════════════════ */
+let player = null;
+
+async function joinSession(e) {
+  e.preventDefault();
+  const pin = $("#join-pin").value.trim(), name = $("#join-name").value.trim().replace(/\s+/g, " ");
+  if (!/^\d{6}$/.test(pin)) { $("#join-pin").focus(); return toast("Enter the 6-digit session code.", "error"); }
+  if (!name) { $("#join-name").focus(); return toast("Enter a display name.", "error"); }
+  const btn = $("#join-btn");
+  btn.disabled = true; btn.textContent = "Joining…";
+  try {
+    await ensureReady();
+    const game = await fs.getDoc(gameRef(pin));
+    if (!game.exists() || game.data().status === "ended") throw new Error("No live session found for that code.");
+    if (game.data().hostUid === uid) throw new Error("This tab hosts that session. Join from another tab or device.");
+    const ref = subDoc(pin, "players", uid);
+    if ((await fs.getDoc(ref)).exists()) await fs.updateDoc(ref, { name });
+    else await fs.setDoc(ref, { name, score: 0, streak: 0, correctCount: 0, last: null, joinedAt: Date.now() });
+    startPlayer(pin, name);
+  } catch (err) {
+    fsError(err);
+  } finally {
+    btn.disabled = false; btn.textContent = "Join Session";
+  }
+}
+
+function startPlayer(pin, name) {
+  player = { pin, name, game: null, me: null, screen: "", answer: null, receivedAt: 0, unsubs: [], soundRound: null };
+  sound.enabled = true;
+  store.set(sessionStorage, SESSION_KEY, { role: "player", pin, name });
+  renderPlayerShell();
+  showView("player");
+
+  player.unsubs.push(fs.onSnapshot(gameRef(pin), (snap) => {
+    if (!player) return;
+    const g = snap.data();
+    if (!g || g.status === "ended") { toast("The host ended this session.", "warn"); return leavePlayer(false); }
+    if (g.status === "question" && player.game?.roundId !== g.roundId) {
+      // Stamped on this device when the question arrives, so speed scoring ignores clock skew.
+      const saved = store.get(sessionStorage, "promptbench.round");
+      const same = saved?.roundId === g.roundId;
+      player.receivedAt = same ? saved.at : Date.now();
+      player.answer = same ? saved.answer : null;
+      saveRound(g.roundId);
+    }
+    player.game = g;
+    renderPlayer();
+  }, fsError));
+
+  player.unsubs.push(fs.onSnapshot(subDoc(pin, "players", uid), (snap) => {
+    if (!player) return;
+    if (!snap.exists()) {
+      if (snap.metadata.fromCache) return;
+      toast("You were removed from the session.", "warn"); return leavePlayer(false);
+    }
+    player.me = snap.data();
+    renderPlayer();
+  }, fsError));
+
+  beat();
+  player.heartbeat = setInterval(beat, 25000);
+  player.timer = setInterval(playerTick, 100);
+}
+
+const saveRound = (roundId) => store.set(sessionStorage, "promptbench.round", { roundId, at: player.receivedAt, answer: player.answer });
+function beat(away = false) {
+  if (!player) return;
+  fs.setDoc(subDoc(player.pin, "presence", uid), { beat: Date.now(), away }).catch((err) => console.warn(err));
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") beat(); });
+window.addEventListener("pagehide", () => beat(true));
+
+function renderPlayerShell() {
+  $("#view-player").innerHTML = `
+    <header class="sticky top-0 z-30 backdrop-blur border-b" style="border-color:var(--line);background:rgba(249,248,246,.9)">
+      <div class="max-w-md mx-auto px-4 py-2.5 flex items-center gap-3">
+        <span id="p-avatar">${avatar(player.name, uid)}</span>
+        <div class="min-w-0 flex-1">
+          <div class="font-bold text-sm truncate">${esc(player.name)}</div>
+          <div class="mono text-xs muted">PIN ${esc(player.pin)}</div>
+        </div>
+        <span class="badge mono"><span id="p-score">0</span> pts</span>
+        <button class="btn btn-soft btn-sm" data-act="leave">Leave</button>
+      </div>
+    </header>
+    <div id="p-stage" class="max-w-md mx-auto px-4 py-5"><p class="muted text-center py-16 pulse">Loading session…</p></div>`;
+}
+
+function renderPlayer() {
+  const { game: g, me } = player;
+  if (!g || !me) return;
+  $("#p-score").textContent = fmt(me.score);
+  const scored = me.last?.roundId === g.roundId;
+  const key = g.status === "question" ? `q:${g.roundId}:${player.answer ? 1 : 0}`
+    : g.status === "reveal" || g.status === "leaderboard" ? `r:${g.roundId}:${scored ? 1 : 0}`
+    : g.status;
+  if (player.screen !== key) {
+    player.screen = key;
+    const stage = $("#p-stage");
+    if (g.status === "lobby") stage.innerHTML = waitHTML();
+    else if (g.status === "question") stage.innerHTML = player.answer ? lockedHTML(g) : padHTML(g);
+    else if (g.status === "podium") { stage.innerHTML = finalHTML(g, me); sound.fanfare(); if (rankOf(g.standings || [], me.score) <= 3) confetti(90); }
+    else if (scored) {
+      stage.innerHTML = resultHTML(g, me);
+      if (player.soundRound !== g.roundId) {
+        player.soundRound = g.roundId;
+        sound.reveal(); me.last.correct ? sound.correct() : sound.wrong();
+      }
+    } else {
+      const inRound = (g.standings || []).some((p) => p.id === uid);
+      stage.innerHTML = `<div class="card p-8 text-center pop"><h2 class="text-xl font-extrabold">${inRound ? "Tallying scores…" : "You're in!"}</h2><p class="muted mt-2 text-sm">Watch the main screen. You'll play the next question.</p></div>`;
+    }
+    window.scrollTo(0, 0);
+  }
+  const count = $("#p-count");
+  if (count) count.textContent = g.playerCount || 1;
+  playerTick();
+}
+
+const waitHTML = () => `
+  <div class="card p-8 text-center pop">
+    <div class="mx-auto w-16 h-16 rounded-2xl grid place-items-center text-3xl text-white" style="background:var(--ok)">✓</div>
+    <h2 class="text-3xl font-extrabold mt-4">You're In</h2>
+    <p class="muted mt-2">Look for your name on the main screen.</p>
+    <p class="badge mt-5"><span class="w-2 h-2 rounded-full pulse" style="background:var(--accent)"></span><span class="mono" id="p-count">1</span> participant(s) waiting</p>
+  </div>`;
+
+const timerHTML = (g) => `
+  <div class="flex items-center justify-between mb-2">
+    <span class="badge mono">Q ${g.questionIndex + 1} / ${g.totalQuestions}</span>
+    <span class="mono font-bold text-lg" id="p-time"></span>
+  </div>
+  <div class="bar" id="p-bar"><i></i></div>`;
+
+const padHTML = (g) => `
+  <div class="pop">
+    ${timerHTML(g)}
+    <p class="text-center muted text-sm my-3" id="p-hint">Tap the matching symbol from the main screen</p>
+    <div class="pad">
+      ${OPTIONS.map((o, i) => `<button class="opt-${i}" data-act="answer" data-i="${i}" aria-label="Option ${o.letter}: ${o.name}">${svg(i)}</button>`).join("")}
+    </div>
+  </div>`;
+
+const lockedHTML = (g) => {
+  const { choice, elapsedMs } = player.answer;
+  return `
+  <div class="pop">
+    ${timerHTML(g)}
+    <div class="card p-10 text-center mt-5">
+      ${sym(choice, 112)}
+      <h2 class="text-2xl font-extrabold mt-5">Locked in: ${OPTIONS[choice].name}</h2>
+      <p class="mono text-lg mt-2">Answered in ${secs(elapsedMs)}</p>
+      <p class="muted text-sm mt-4 pulse">Waiting for the reveal…</p>
+    </div>
+  </div>`;
+};
+
+function standingCards(g, me) {
+  const list = g.standings || [];
+  const rank = rankOf(list, me.score);
+  const higher = list.filter((p) => p.s > me.score);
+  const tiedTop = !higher.length && list.filter((p) => p.s === me.score).length > 1;
+  const ahead = higher.length ? higher[higher.length - 1] : null;
+  const top = list.slice(0, 5);
+  return `
+    <div class="rounded-[20px] p-5 mt-4 text-white" style="background:var(--ink)">
+      <p class="text-xs uppercase tracking-widest opacity-60">Your Standing</p>
+      <div class="flex items-end justify-between mt-1">
+        <span class="mono text-4xl font-extrabold">#${rank}<span class="text-base opacity-60"> of ${list.length}</span></span>
+        <span class="mono text-xl font-bold">${fmt(me.score)}</span>
+      </div>
+      <p class="text-sm mt-2 opacity-80">${ahead ? `<b class="mono">${fmt(ahead.s - me.score)}</b> pts behind ${esc(ahead.n)}` : tiedTop ? "You're tied for the lead!" : "You're in the lead!"}</p>
+    </div>
+    <div class="card p-4 mt-4">
+      <p class="font-bold text-sm mb-2">Live Top 5</p>
+      ${top.map((p) => `
+        <div class="flex items-center gap-3 rounded-xl px-2 py-1.5" style="${p.id === uid ? "background:#FBEDE7;outline:1px solid var(--accent)" : ""}">
+          <span class="mono font-bold w-6">${rankOf(list, p.s)}</span>${avatar(p.n, p.id)}
+          <span class="flex-1 truncate text-sm font-semibold">${esc(p.n)}</span>
+          <span class="mono text-sm font-bold">${fmt(p.s)}</span>
+        </div>`).join("")}
+    </div>`;
+}
+
+function resultHTML(g, me) {
+  const r = me.last;
+  const ratio = r.answered ? r.elapsedMs / (g.timeLimit * 1000) : 1;
+  const speed = ratio <= .25 ? "⚡ Lightning Speed" : ratio <= .6 ? "Fast Response" : "On Time";
+  const [title, color, bg] = r.correct ? ["Correct", "#15803D", "#F0FDF4"] : r.answered ? ["Incorrect", "#B91C1C", "#FEF2F2"] : ["Time's Up", "#92400E", "#FFFBEB"];
+  return `
+  <div class="pop">
+    <div class="card p-6 text-center" style="background:${bg}">
+      <h2 class="text-3xl font-extrabold" style="color:${color}">${title}</h2>
+      <p class="mono text-4xl font-extrabold mt-2">+${fmt(r.points)}</p>
+      <div class="flex flex-wrap justify-center gap-2 mt-3">
+        ${r.correct ? `<span class="badge">${speed}</span>` : ""}
+        ${r.answered ? `<span class="badge mono">${secs(r.elapsedMs)}</span>` : ""}
+        ${me.streak >= 2 ? `<span class="badge">🔥 ${me.streak} streak</span>` : ""}
+      </div>
+    </div>
+    ${standingCards(g, me)}
+  </div>`;
+}
+
+function finalHTML(g, me) {
+  const list = g.standings || [];
+  return `
+  <div class="pop">
+    <div class="card p-8 text-center">
+      <p class="muted text-xs uppercase tracking-widest">Final result</p>
+      <p class="mono text-6xl font-extrabold mt-2" style="color:var(--accent)">#${rankOf(list, me.score)}</p>
+      <p class="muted">of ${list.length}</p>
+      <div class="grid grid-cols-2 gap-3 mt-6">
+        <div class="border rounded-2xl p-3" style="border-color:var(--line)"><p class="mono text-2xl font-bold">${fmt(me.score)}</p><p class="muted text-xs">Total score</p></div>
+        <div class="border rounded-2xl p-3" style="border-color:var(--line)"><p class="mono text-2xl font-bold">${me.correctCount || 0}/${g.totalQuestions}</p><p class="muted text-xs">Accuracy</p></div>
+      </div>
+    </div>
+    <p class="muted text-sm text-center mt-4">Stay on this screen if the host starts another game.</p>
+  </div>`;
+}
+
+function playerTick() {
+  const g = player?.game;
+  if (!g || g.status !== "question") return;
+  const total = g.timeLimit * 1000, left = total - (Date.now() - player.receivedAt);
+  const timeEl = $("#p-time"), bar = $("#p-bar");
+  if (timeEl) timeEl.textContent = `${Math.max(0, Math.ceil(left / 1000))}s`;
+  if (bar) {
+    bar.firstElementChild.style.width = `${Math.max(0, Math.min(1, left / total)) * 100}%`;
+    bar.classList.toggle("urgent", left <= 5000);
+  }
+  if (left <= 0 && !player.answer) {
+    $$("#p-stage .pad button").forEach((b) => (b.disabled = true));
+    const hint = $("#p-hint");
+    if (hint) hint.textContent = "Time's up. Waiting for the reveal…";
+  }
+}
+
+async function submitAnswer(choice) {
+  const p = player, g = p?.game;
+  if (!g || g.status !== "question" || p.answer) return;
+  const total = g.timeLimit * 1000, elapsed = Date.now() - p.receivedAt;
+  if (elapsed > total) return;
+  // Optimistic lock-in: show it immediately, then write.
+  p.answer = { choice, elapsedMs: Math.max(0, elapsed) };
+  saveRound(g.roundId);
+  sound.tap();
+  navigator.vibrate?.(30);
+  renderPlayer();
+  try {
+    await fs.setDoc(subDoc(p.pin, "answers", `${g.roundId}_${uid}`), { uid, roundId: g.roundId, choice, elapsedMs: p.answer.elapsedMs });
+  } catch (err) {
+    if (player !== p || p.game.roundId !== g.roundId || p.game.status !== "question") return;
+    p.answer = null;
+    saveRound(g.roundId);
+    renderPlayer();
+    toast("Your answer didn't send. Tap again.", "error");
+    console.warn(err);
+  }
+}
+
+function leavePlayer(remove) {
+  if (!player) return;
+  const { pin, unsubs, heartbeat, timer } = player;
+  unsubs.forEach((u) => u());
+  clearInterval(heartbeat);
+  clearInterval(timer);
+  player = null;
+  store.del(sessionStorage, SESSION_KEY);
+  store.del(sessionStorage, "promptbench.round");
+  closeModal();
+  showView("landing");
+  if (remove) {
+    fs.deleteDoc(subDoc(pin, "players", uid)).catch(fsError);
+    fs.deleteDoc(subDoc(pin, "presence", uid)).catch((err) => console.warn(err));
+  }
+}
+
+$("#view-player").addEventListener("click", async (e) => {
+  const el = e.target.closest("[data-act]");
+  if (!el || !player) return;
+  if (el.dataset.act === "answer") submitAnswer(Number(el.dataset.i));
+  if (el.dataset.act === "leave" && (await confirmModal("Leave this session?", "Your score will be removed.", "Leave"))) leavePlayer(true);
+});
+
+/* ═════════════════════════ Boot ═════════════════════════ */
+$("#join-form").addEventListener("submit", joinSession);
+$("#host-btn").addEventListener("click", createSession);
+$("#join-pin").addEventListener("input", (e) => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6); });
+
+const pinParam = new URLSearchParams(location.search).get("pin");
+if (/^\d{6}$/.test(pinParam || "")) {
+  $("#join-pin").value = pinParam;
+  $("#join-name").focus();
+}
+
+// Connect in the background, then restore this tab's session after a refresh.
+startAuth().then(async () => {
+  const saved = store.get(sessionStorage, SESSION_KEY);
+  if (!saved || host || player || (pinParam && pinParam !== saved.pin)) return;
+  const game = await fs.getDoc(gameRef(saved.pin));
+  if (host || player) return;
+  if (!game.exists() || game.data().status === "ended") return store.del(sessionStorage, SESSION_KEY);
+  if (saved.role === "host" && game.data().hostUid === uid) { startHost(saved.pin); toast("Session restored", "success"); }
+  else if (saved.role === "player" && (await fs.getDoc(subDoc(saved.pin, "players", uid))).exists()) { startPlayer(saved.pin, saved.name); toast("Welcome back", "success"); }
+}).catch((err) => console.warn(err));
+</script>
+</body>
+</html>

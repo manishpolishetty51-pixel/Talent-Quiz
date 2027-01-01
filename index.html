@@ -161,68 +161,11 @@
 <div id="modal-root"></div>
 
 <script type="module">
-/* ╔══════════════════════════════════════════════════════════════════════════╗
-   ║  FIREBASE CONFIG — PASTE YOUR PROJECT CREDENTIALS HERE                   ║
-   ╚══════════════════════════════════════════════════════════════════════════╝
-   1. console.firebase.google.com → Add project → add a Web app (</>).
-   2. Authentication → Sign-in method → enable "Anonymous".
-   3. Firestore Database → Create database.
-   4. Firestore → Rules → paste the rules below → Publish.
-   5. Copy the web app config over the placeholders.                          */
-const firebaseConfig = {
-  apiKey:            "YOUR_API_KEY",
-  authDomain:        "YOUR_PROJECT_ID.firebaseapp.com",
-  projectId:         "YOUR_PROJECT_ID",
-  storageBucket:     "YOUR_PROJECT_ID.firebasestorage.app",
-  messagingSenderId: "YOUR_SENDER_ID",
-  appId:             "YOUR_APP_ID"
-};
-
-/* ── Firestore security rules (paste into the Firebase console) ─────────────
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /games/{pin} {
-      function signedIn() { return request.auth != null; }
-      function isHost() {
-        return signedIn() && get(/databases/$(database)/documents/games/$(pin)).data.hostUid == request.auth.uid;
-      }
-      allow get: if signedIn();
-      allow create: if signedIn() && request.resource.data.hostUid == request.auth.uid;
-      allow update, delete: if signedIn() && resource.data.hostUid == request.auth.uid;
-
-      match /players/{uid} {
-        allow read: if signedIn() && (request.auth.uid == uid || isHost());
-        allow create: if signedIn() && request.auth.uid == uid
-                      && request.resource.data.score == 0
-                      && request.resource.data.name is string
-                      && request.resource.data.name.size() <= 40;
-        allow update: if isHost() || (signedIn() && request.auth.uid == uid
-                      && !request.resource.data.diff(resource.data).affectedKeys()
-                           .hasAny(['score', 'streak', 'correctCount', 'last']));
-        allow delete: if isHost() || (signedIn() && request.auth.uid == uid);
-      }
-      match /presence/{uid} {
-        allow read: if isHost();
-        allow write: if signedIn() && request.auth.uid == uid;
-      }
-      match /answers/{answerId} {
-        allow read: if isHost() || (signedIn() && answerId.matches('.*_' + request.auth.uid));
-        allow create: if signedIn() && request.resource.data.uid == request.auth.uid
-                      && answerId == request.resource.data.roundId + '_' + request.auth.uid;
-      }
-    }
-  }
-}
-──────────────────────────────────────────────────────────────────────────── */
-
-const SDK = "https://www.gstatic.com/firebasejs/11.6.1";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = (n) => Number(n || 0).toLocaleString("en-US");
 const secs = (ms) => (ms / 1000).toFixed(2) + "s";
-const uidRandom = () => Math.random().toString(36).slice(2, 10);
 const store = {
   get(area, key, fallback = null) { try { return JSON.parse(area.getItem(key)) ?? fallback; } catch { return fallback; } },
   set(area, key, value) { try { area.setItem(key, JSON.stringify(value)); } catch { /* storage blocked */ } },
@@ -364,63 +307,112 @@ const validDeck = (d) => Array.isArray(d) && d.length > 0 && d.every((q) => q &&
 const savedDeck = store.get(localStorage, "promptbench.deck");
 let deck = structuredClone(validDeck(savedDeck) ? savedDeck : SAMPLE_DECK);
 
-/* ═════════════════════════ Firebase (silent background connect) ══════ */
-let fs, db, uid = null, authPromise = null;
+/* ═════════════════════════ Server connection ═════════════════════════ */
+const TOKEN_KEY = "promptbench.token";
+// A private per-tab key: a refresh keeps your seat, and separate tabs act as separate participants.
+const token = store.get(sessionStorage, TOKEN_KEY) || Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join("-").padEnd(16, "0");
+store.set(sessionStorage, TOKEN_KEY, token);
+
+let socket = null, connecting = null, reconnectTimer = null, retryDelay = 1000, requestId = 0;
+let uid = null; // this participant's public id
+const waiting = new Map();
 
 function setStatus(color, text, pulsing = false) {
   $("#conn-dot").style.background = color;
   $("#conn-dot").classList.toggle("pulse", pulsing);
   $("#conn-text").textContent = text;
 }
-const configured = () => !firebaseConfig.apiKey.startsWith("YOUR_");
 
-async function connect() {
-  if (!configured()) {
-    setStatus("#F59E0B", "Setup needed: add your Firebase config in index.html");
-    throw new Error("Add your Firebase credentials to firebaseConfig in index.html first.");
+function connect() {
+  if (socket) return Promise.resolve();
+  if (connecting) return connecting;
+  if (!/^https?:$/.test(location.protocol)) {
+    setStatus("#F59E0B", "Run the server: npm start, then open http://localhost:3000");
+    return Promise.reject(new Error("Start the server with npm start, then open http://localhost:3000"));
   }
   setStatus("#F59E0B", "Connecting session...", true);
-  const [appMod, authMod, fsMod] = await Promise.all(["app", "auth", "firestore"].map((n) => import(`${SDK}/firebase-${n}.js`)));
-  fs = fsMod;
-  const app = appMod.getApps()[0] || appMod.initializeApp(firebaseConfig);
-  // Per-tab identity: a refresh keeps your seat, and separate tabs act as separate participants.
-  let auth;
-  try { auth = authMod.initializeAuth(app, { persistence: authMod.browserSessionPersistence }); }
-  catch { auth = authMod.getAuth(app); }
-  db = fs.getFirestore(app);
-  await auth.authStateReady();
-  const user = auth.currentUser || (await authMod.signInAnonymously(auth)).user;
-  uid = user.uid;
-  setStatus("#10B981", "Session Ready");
-}
-function startAuth() {
-  authPromise = connect();
-  authPromise.catch((err) => {
-    console.error(err);
-    if (configured()) setStatus("#DC2626", "Offline: could not connect");
-    authPromise = null;
+  connecting = new Promise((resolve, reject) => {
+    const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+    ws.onopen = () => {
+      socket = ws; connecting = null; retryDelay = 1000;
+      setStatus("#10B981", "Session Ready");
+      reclaimSeat(); // sent before anything else queued behind this promise
+      resolve();
+    };
+    ws.onmessage = (e) => onMessage(JSON.parse(e.data));
+    ws.onclose = () => {
+      if (socket === ws) socket = null;
+      connecting = null;
+      setStatus("#DC2626", "Offline: reconnecting...", true);
+      for (const w of waiting.values()) w.reject(new Error("Connection lost."));
+      waiting.clear();
+      reject(new Error("Could not reach the server."));
+      scheduleReconnect();
+    };
   });
-  return authPromise;
+  return connecting;
 }
-/** Resolves once signed in; gives up after 12 seconds. */
+function scheduleReconnect() {
+  clearTimeout(reconnectTimer);
+  reconnectTimer = setTimeout(() => connect().catch(() => {}), retryDelay);
+  retryDelay = Math.min(8000, retryDelay * 2);
+}
+
+/** Resolves once connected; gives up after 12 seconds. */
 function ensureReady() {
-  if (uid) return Promise.resolve();
-  const pending = authPromise || startAuth();
   let timer;
   return Promise.race([
-    pending,
+    connect(),
     new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Connection timed out. Check your network and try again.")), 12000); })
   ]).finally(() => clearTimeout(timer));
 }
-window.addEventListener("offline", () => setStatus("#DC2626", "Offline: waiting for network"));
-window.addEventListener("online", () => uid && setStatus("#10B981", "Session Ready"));
 
-const gameRef = (pin) => fs.doc(db, "games", pin);
-const subCol = (pin, name) => fs.collection(db, "games", pin, name);
-const subDoc = (pin, name, id) => fs.doc(db, "games", pin, name, id);
-function fsError(err) {
+function post(type, data) {
+  return new Promise((resolve, reject) => {
+    if (!socket) return reject(new Error("Connection lost."));
+    const rid = ++requestId;
+    const timer = setTimeout(() => { waiting.delete(rid); reject(new Error("The server did not respond.")); }, 12000);
+    waiting.set(rid, {
+      resolve: (v) => { clearTimeout(timer); resolve(v); },
+      reject: (e) => { clearTimeout(timer); reject(e); }
+    });
+    socket.send(JSON.stringify({ ...data, t: type, rid, token }));
+  });
+}
+const request = async (type, data = {}) => { await ensureReady(); return post(type, data); };
+
+/** After a dropped connection, sit back down in the same session. */
+function reclaimSeat() {
+  const seat = host ? { pin: host.pin, role: "host" } : player ? { pin: player.pin, role: "player" } : null;
+  if (!seat) return;
+  post("resume", seat).catch((err) => {
+    if (err.code !== "gone") return;
+    toast(err.message, "warn", 6000);
+    seat.role === "host" ? leaveHost() : leavePlayer(false);
+  });
+}
+
+function onMessage(m) {
+  if (m.t === "ack") {
+    const w = waiting.get(m.rid);
+    waiting.delete(m.rid);
+    if (w) m.ok ? w.resolve(m.data) : w.reject(Object.assign(new Error(m.error), { code: m.code }));
+  } else if (m.t === "host") onHostState(m);
+  else if (m.t === "player") onPlayerState(m);
+  else if (m.t === "ended" && player) { toast("The host ended this session.", "warn"); leavePlayer(false); }
+  else if (m.t === "kicked") {
+    toast("This session was opened in another tab.", "warn");
+    if (host) leaveHost();
+    if (player) leavePlayer(false);
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && (host || player)) connect().catch(() => {});
+});
+
+function showError(err) {
   console.error(err);
-  toast(err?.code === "permission-denied" ? "Permission denied. Check your Firestore security rules." : (err?.message || "Something went wrong."), "error", 6000);
+  toast(err?.message || "Something went wrong.", "error", 6000);
 }
 
 function showView(name) {
@@ -431,8 +423,6 @@ function showView(name) {
 /* ═════════════════════════════════════════════════════════════════════
    HOST
    ═════════════════════════════════════════════════════════════════════ */
-const GRACE_MS = 1000;   // lets last-instant answers arrive before scoring
-const STALE_MS = 70000;  // a participant with no heartbeat for this long counts as disconnected
 let host = null;
 
 const prefs = { ranks: false, auto: false, sound: true, ...store.get(localStorage, "promptbench.prefs", {}) };
@@ -455,24 +445,10 @@ async function createSession() {
   const btn = $("#host-btn");
   btn.disabled = true; btn.textContent = "Creating session…";
   try {
-    await ensureReady();
-    let pin = null;
-    for (let tries = 0; tries < 8 && !pin; tries++) {
-      const candidate = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
-      const claimed = await fs.runTransaction(db, async (tx) => {
-        if ((await tx.get(gameRef(candidate))).exists()) return false;
-        tx.set(gameRef(candidate), {
-          pin: candidate, hostUid: uid, status: "lobby", questionIndex: -1, totalQuestions: deck.length,
-          roundId: null, timeLimit: 0, correctIndex: null, reveal: null, standings: [], playerCount: 0, createdAt: fs.serverTimestamp()
-        });
-        return true;
-      });
-      if (claimed) pin = candidate;
-    }
-    if (!pin) throw new Error("Could not reserve a session code. Please try again.");
+    const { pin } = await request("create", { total: deck.length });
     startHost(pin);
   } catch (err) {
-    fsError(err);
+    showError(err);
   } finally {
     btn.disabled = false; btn.textContent = "Host a Session";
   }
@@ -480,65 +456,28 @@ async function createSession() {
 
 function startHost(pin) {
   host = {
-    pin, game: null, players: new Map(), seen: new Map(), answers: new Map(), unsubs: [], answersUnsub: null, answersRound: null,
-    screen: "", startedAt: 0, revealing: false, retryAt: 0, busy: false, autoLeft: null, lastTick: Date.now(), peek: false, sentCount: -1, knownPlayers: null
+    pin, game: null, players: new Map(), answers: new Set(), screen: "", deadline: 0,
+    busy: false, autoLeft: null, lastTick: Date.now(), peek: false, knownPlayers: null
   };
   sound.enabled = prefs.sound;
   store.set(sessionStorage, SESSION_KEY, { role: "host", pin });
   renderHostShell();
   showView("host");
-
-  host.unsubs.push(fs.onSnapshot(gameRef(pin), (snap) => {
-    if (!host) return;
-    if (!snap.exists()) { toast("This session no longer exists.", "warn"); return leaveHost(); }
-    host.game = snap.data();
-    if (host.game.status === "question") watchAnswers(host.game.roundId);
-    renderHost();
-  }, fsError));
-
-  host.unsubs.push(fs.onSnapshot(subCol(pin, "players"), (snap) => {
-    if (!host) return;
-    const first = host.knownPlayers === null;
-    host.players = new Map(snap.docs.map((d) => [d.id, { id: d.id, ...d.data() }]));
-    let joined = false;
-    for (const id of host.players.keys()) {
-      if (!host.seen.has(id)) host.seen.set(id, { at: Date.now(), away: false });
-      if (!first && !host.knownPlayers.has(id)) joined = true;
-    }
-    host.knownPlayers = new Set(host.players.keys());
-    if (joined) sound.join();
-    updateHostLive();
-  }, fsError));
-
-  // Heartbeats are timed with the host's own clock, so device clock differences do not matter.
-  host.unsubs.push(fs.onSnapshot(subCol(pin, "presence"), (snap) => {
-    if (!host) return;
-    for (const change of snap.docChanges()) {
-      if (change.type !== "removed") host.seen.set(change.doc.id, { at: Date.now(), away: !!change.doc.data().away });
-    }
-    updateHostLive();
-  }, fsError));
-
   host.timer = setInterval(hostTick, 100);
-  host.slowTimer = setInterval(updateHostLive, 3000);
 }
 
-function watchAnswers(roundId) {
-  if (host.answersRound === roundId) return;
-  host.answersUnsub?.();
-  host.answersRound = roundId;
-  host.answers = new Map();
-  host.answersUnsub = fs.onSnapshot(fs.query(subCol(host.pin, "answers"), fs.where("roundId", "==", roundId)), (snap) => {
-    if (!host || host.answersRound !== roundId) return;
-    host.answers = new Map(snap.docs.map((d) => [d.data().uid, d.data()]));
-    updateHostLive();
-  }, fsError);
+function onHostState(m) {
+  if (!host) return;
+  const first = host.knownPlayers === null;
+  host.game = m.game;
+  host.players = new Map(m.players.map((p) => [p.id, p]));
+  host.answers = new Set(m.answered);
+  if (!first && m.players.some((p) => !host.knownPlayers.has(p.id))) sound.join();
+  host.knownPlayers = new Set(host.players.keys());
+  renderHost();
 }
 
-const isConnected = (id) => { const s = host.seen.get(id); return !!s && !s.away && Date.now() - s.at < STALE_MS; };
-const connectedPlayers = () => [...host.players.values()].filter((p) => isConnected(p.id));
-const sortedPlayers = (list) => [...list].sort((a, b) => b.score - a.score || b.correctCount - a.correctCount || (a.joinedAt || 0) - (b.joinedAt || 0));
-const toStandings = (list) => sortedPlayers(list).map((p) => ({ id: p.id, n: p.name, s: p.score || 0, c: p.correctCount || 0 }));
+const connectedPlayers = () => [...host.players.values()].filter((p) => p.connected);
 
 function renderHostShell() {
   $("#view-host").innerHTML = `
@@ -570,13 +509,8 @@ function renderHost(force = false) {
     host.screen = key;
     if (changed) {
       host.peek = false;
-      host.revealing = false;
       host.autoLeft = (g.status === "reveal" || g.status === "leaderboard") && prefs.auto ? 5000 : null;
-      if (g.status === "question") {
-        const t = store.get(sessionStorage, "promptbench.hostRound");
-        host.startedAt = t?.roundId === g.roundId ? t.at : Date.now();
-        store.set(sessionStorage, "promptbench.hostRound", { roundId: g.roundId, at: host.startedAt });
-      }
+      if (g.status === "question") host.deadline = Date.now() + g.msLeft;
     }
     const stage = $("#h-stage");
     if (g.status === "lobby") stage.innerHTML = lobbyHTML();
@@ -757,7 +691,7 @@ function updateHostLive() {
     const list = [...host.players.values()].sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
     $("#h-roomcount").textContent = list.length;
     const html = list.map((p) => `
-      <div class="border rounded-2xl p-3 flex items-center gap-3 ${isConnected(p.id) ? "" : "opacity-40"}" style="border-color:var(--line)">
+      <div class="border rounded-2xl p-3 flex items-center gap-3 ${p.connected ? "" : "opacity-40"}" style="border-color:var(--line)">
         ${avatar(p.name, p.id)}<span class="font-semibold text-sm truncate">${esc(p.name)}</span>
       </div>`).join("") || `<p class="muted text-sm col-span-full py-10 text-center">Waiting for participants to scan in…</p>`;
     if (room.dataset.html !== html) { room.dataset.html = html; room.innerHTML = html; }
@@ -769,12 +703,6 @@ function updateHostLive() {
     const eligible = new Set([...connected.map((p) => p.id), ...answered]);
     answersEl.textContent = `${answered.length} / ${eligible.size}`;
   }
-
-  // Share the participant count with phones (lobby card).
-  if (host.game && host.game.status === "lobby" && connected.length !== host.sentCount) {
-    host.sentCount = connected.length;
-    fs.updateDoc(gameRef(host.pin), { playerCount: connected.length }).catch(fsError);
-  }
 }
 
 function hostTick() {
@@ -783,16 +711,13 @@ function hostTick() {
   host.lastTick = now;
 
   if (g.status === "question") {
-    const total = g.timeLimit * 1000, left = total - (now - host.startedAt);
+    const total = g.timeLimit * 1000, left = host.deadline - now;
     const timeEl = $("#h-time"), bar = $("#h-bar");
     if (timeEl) timeEl.textContent = `${Math.max(0, Math.ceil(left / 1000))}s`;
     if (bar) {
       bar.firstElementChild.style.width = `${Math.max(0, Math.min(1, left / total)) * 100}%`;
       bar.classList.toggle("urgent", left <= 5000);
     }
-    const connected = connectedPlayers();
-    const everyone = connected.length > 0 && host.answers.size > 0 && connected.every((p) => host.answers.has(p.id));
-    if ((left <= -GRACE_MS || everyone) && now >= host.retryAt) reveal();
   }
 
   // Auto-advance countdown; pauses while rankings or a dialog are open.
@@ -807,66 +732,10 @@ function hostTick() {
   }
 }
 
-/** Commits writes in chunks (Firestore batches are limited to 500 operations). */
-async function commitChunks(ops) {
-  for (let i = 0; i < ops.length; i += 450) {
-    const batch = fs.writeBatch(db);
-    ops.slice(i, i + 450).forEach(([ref, data]) => batch.update(ref, data));
-    await batch.commit();
-  }
-}
+/** Sends a host command; the server replies with the new state. */
+const command = (type, data) => request(type, data).catch(showError);
 
-/** Scores the round. Player updates and the reveal are written together. */
-async function reveal() {
-  const h = host, g = h?.game;
-  if (!g || g.status !== "question" || h.revealing || !deck[g.questionIndex]) return;
-  h.revealing = true;
-  const correct = deck[g.questionIndex].correct;
-  const total = g.timeLimit * 1000;
-  const distribution = [0, 0, 0, 0];
-  const ops = [], after = [];
-  let fastest = null;
-
-  for (const p of h.players.values()) {
-    if (p.last?.roundId === g.roundId) { after.push(p); continue; }   // already scored (retry)
-    const a = h.answers.get(p.id);
-    const answered = !!a && a.choice >= 0 && a.choice < 4;
-    const elapsed = answered ? Math.min(total, Math.max(0, Number(a.elapsedMs) || 0)) : null;
-    const isRight = answered && a.choice === correct;
-    const points = isRight ? Math.round(200 + 800 * (1 - elapsed / total)) : 0;
-    if (answered) distribution[a.choice]++;
-    const update = {
-      score: (p.score || 0) + points,
-      streak: isRight ? (p.streak || 0) + 1 : 0,
-      correctCount: (p.correctCount || 0) + (isRight ? 1 : 0),
-      last: { roundId: g.roundId, answered, correct: isRight, points, elapsedMs: elapsed }
-    };
-    ops.push([subDoc(h.pin, "players", p.id), update]);
-    after.push({ ...p, ...update });
-    if (isRight && (!fastest || elapsed < fastest.elapsedMs)) fastest = { id: p.id, name: p.name, elapsedMs: elapsed, points };
-  }
-  ops.push([gameRef(h.pin), {
-    status: "reveal", correctIndex: correct, reveal: { distribution, fastest },
-    standings: toStandings(after), playerCount: connectedPlayers().length
-  }]);
-
-  try {
-    await commitChunks(ops);
-  } catch (err) {
-    // Usually a participant left mid-write; retry shortly with the refreshed list.
-    console.warn(err);
-    if (err?.code === "permission-denied") fsError(err);
-    h.revealing = false;
-    h.retryAt = Date.now() + 1500;
-  }
-}
-
-async function startQuestion(index) {
-  await fs.updateDoc(gameRef(host.pin), {
-    status: "question", questionIndex: index, totalQuestions: deck.length, roundId: uidRandom(),
-    timeLimit: clampTime(deck[index].time), correctIndex: null, reveal: null, playerCount: connectedPlayers().length
-  });
-}
+const startQuestion = (index) => request("start", { index, total: deck.length, time: clampTime(deck[index].time), correct: deck[index].correct });
 
 async function advance() {
   const g = host?.game;
@@ -875,37 +744,28 @@ async function advance() {
   host.autoLeft = null;
   try {
     const last = g.questionIndex + 1 >= deck.length;
-    if (g.status === "reveal" && prefs.ranks && !last) await fs.updateDoc(gameRef(host.pin), { status: "leaderboard" });
+    if (g.status === "reveal" && prefs.ranks && !last) await request("leaderboard");
     else if (g.status === "reveal" || g.status === "leaderboard") {
-      if (last) await fs.updateDoc(gameRef(host.pin), { status: "podium" });
+      if (last) await request("podium");
       else await startQuestion(g.questionIndex + 1);
     }
-  } catch (err) { fsError(err); }
+  } catch (err) { showError(err); }
   finally { if (host) host.busy = false; }
 }
 
 async function playAgain() {
   try {
-    const ops = [...host.players.keys()].map((id) => [subDoc(host.pin, "players", id), { score: 0, streak: 0, correctCount: 0, last: null }]);
-    ops.push([gameRef(host.pin), {
-      status: "lobby", questionIndex: -1, roundId: null, correctIndex: null, reveal: null, standings: [],
-      totalQuestions: deck.length, playerCount: connectedPlayers().length
-    }]);
-    await commitChunks(ops);
+    await request("again");
     toast("Scores reset. Back to the lobby.", "success");
-  } catch (err) { fsError(err); }
+  } catch (err) { showError(err); }
 }
 
 function leaveHost() {
   if (!host) return;
-  host.unsubs.forEach((u) => u());
-  host.answersUnsub?.();
   clearInterval(host.timer);
-  clearInterval(host.slowTimer);
   host = null;
   sound.enabled = true;
   store.del(sessionStorage, SESSION_KEY);
-  store.del(sessionStorage, "promptbench.hostRound");
   closeModal();
   showView("landing");
 }
@@ -921,7 +781,7 @@ function qrModal() {
       <p class="text-xs mt-2 rounded-lg p-2" id="m-warn" style="background:#FFFBEB;color:#92400E">Phones cannot open this local address. Deploy the page, or enter a public or network URL below.</p>
     </div>
     <label class="block mt-4 text-sm font-semibold">Custom public URL (optional)
-      <input id="m-url" class="field mt-1 text-sm font-normal" type="url" placeholder="https://your-site.web.app/" value="${esc(store.get(localStorage, "promptbench.publicUrl", ""))}" />
+      <input id="m-url" class="field mt-1 text-sm font-normal" type="url" placeholder="https://your-app.onrender.com/" value="${esc(store.get(localStorage, "promptbench.publicUrl", ""))}" />
     </label>
     <div class="flex flex-wrap gap-2 mt-4 justify-end">
       <button class="btn btn-soft" data-close>Close</button>
@@ -1011,7 +871,7 @@ function deckEditor() {
       store.set(localStorage, "promptbench.deck", deck);
       closeModal();
       renderHost(true);
-      fs.updateDoc(gameRef(host.pin), { totalQuestions: deck.length }).catch(fsError);
+      command("deck", { total: deck.length });
       toast("Deck saved", "success");
     }
   });
@@ -1038,7 +898,7 @@ const hostActions = {
   qr: () => qrModal(),
   async exit() {
     if (!(await confirmModal("End this session?", "Participants will be disconnected.", "End session")) || !host) return;
-    try { await fs.updateDoc(gameRef(host.pin), { status: "ended" }); } catch (err) { console.warn(err); }
+    await command("end");
     leaveHost();
   },
   "copy-pin": () => copyText(host.pin, "PIN"),
@@ -1047,9 +907,9 @@ const hostActions = {
   async start(el) {
     el.disabled = true;
     if (!host.players.size) toast("Starting with no participants yet.", "warn");
-    try { await startQuestion(0); } catch (err) { el.disabled = false; fsError(err); }
+    try { await startQuestion(0); } catch (err) { el.disabled = false; showError(err); }
   },
-  reveal: () => reveal(),
+  reveal: () => command("reveal"),
   next: () => advance(),
   peek(el) {
     host.peek = !host.peek;
@@ -1076,66 +936,41 @@ async function joinSession(e) {
   const btn = $("#join-btn");
   btn.disabled = true; btn.textContent = "Joining…";
   try {
-    await ensureReady();
-    const game = await fs.getDoc(gameRef(pin));
-    if (!game.exists() || game.data().status === "ended") throw new Error("No live session found for that code.");
-    if (game.data().hostUid === uid) throw new Error("This tab hosts that session. Join from another tab or device.");
-    const ref = subDoc(pin, "players", uid);
-    if ((await fs.getDoc(ref)).exists()) await fs.updateDoc(ref, { name });
-    else await fs.setDoc(ref, { name, score: 0, streak: 0, correctCount: 0, last: null, joinedAt: Date.now() });
-    startPlayer(pin, name);
+    const me = await request("join", { pin, name });
+    startPlayer(pin, me);
   } catch (err) {
-    fsError(err);
+    showError(err);
   } finally {
     btn.disabled = false; btn.textContent = "Join Session";
   }
 }
 
-function startPlayer(pin, name) {
-  player = { pin, name, game: null, me: null, screen: "", answer: null, receivedAt: 0, unsubs: [], soundRound: null };
+function startPlayer(pin, { id, name }) {
+  uid = id;
+  player = { pin, name, game: null, me: null, screen: "", answer: null, receivedAt: 0, soundRound: null };
   sound.enabled = true;
-  store.set(sessionStorage, SESSION_KEY, { role: "player", pin, name });
+  store.set(sessionStorage, SESSION_KEY, { role: "player", pin });
   renderPlayerShell();
   showView("player");
-
-  player.unsubs.push(fs.onSnapshot(gameRef(pin), (snap) => {
-    if (!player) return;
-    const g = snap.data();
-    if (!g || g.status === "ended") { toast("The host ended this session.", "warn"); return leavePlayer(false); }
-    if (g.status === "question" && player.game?.roundId !== g.roundId) {
-      // Stamped on this device when the question arrives, so speed scoring ignores clock skew.
-      const saved = store.get(sessionStorage, "promptbench.round");
-      const same = saved?.roundId === g.roundId;
-      player.receivedAt = same ? saved.at : Date.now();
-      player.answer = same ? saved.answer : null;
-      saveRound(g.roundId);
-    }
-    player.game = g;
-    renderPlayer();
-  }, fsError));
-
-  player.unsubs.push(fs.onSnapshot(subDoc(pin, "players", uid), (snap) => {
-    if (!player) return;
-    if (!snap.exists()) {
-      if (snap.metadata.fromCache) return;
-      toast("You were removed from the session.", "warn"); return leavePlayer(false);
-    }
-    player.me = snap.data();
-    renderPlayer();
-  }, fsError));
-
-  beat();
-  player.heartbeat = setInterval(beat, 25000);
   player.timer = setInterval(playerTick, 100);
 }
 
-const saveRound = (roundId) => store.set(sessionStorage, "promptbench.round", { roundId, at: player.receivedAt, answer: player.answer });
-function beat(away = false) {
+function onPlayerState({ game: g, me }) {
   if (!player) return;
-  fs.setDoc(subDoc(player.pin, "presence", uid), { beat: Date.now(), away }).catch((err) => console.warn(err));
+  if (g.status === "question" && player.game?.roundId !== g.roundId) {
+    // Stamped on this device when the question arrives, so speed scoring ignores clock skew.
+    const saved = store.get(sessionStorage, "promptbench.round");
+    const same = saved?.roundId === g.roundId;
+    player.receivedAt = same ? saved.at : Date.now();
+    player.answer = same ? saved.answer : null;
+    saveRound(g.roundId);
+  }
+  player.game = g;
+  player.me = me;
+  renderPlayer();
 }
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") beat(); });
-window.addEventListener("pagehide", () => beat(true));
+
+const saveRound = (roundId) => store.set(sessionStorage, "promptbench.round", { roundId, at: player.receivedAt, answer: player.answer });
 
 function renderPlayerShell() {
   $("#view-player").innerHTML = `
@@ -1315,7 +1150,7 @@ async function submitAnswer(choice) {
   navigator.vibrate?.(30);
   renderPlayer();
   try {
-    await fs.setDoc(subDoc(p.pin, "answers", `${g.roundId}_${uid}`), { uid, roundId: g.roundId, choice, elapsedMs: p.answer.elapsedMs });
+    await request("answer", { roundId: g.roundId, choice, elapsedMs: p.answer.elapsedMs });
   } catch (err) {
     if (player !== p || p.game.roundId !== g.roundId || p.game.status !== "question") return;
     p.answer = null;
@@ -1328,19 +1163,13 @@ async function submitAnswer(choice) {
 
 function leavePlayer(remove) {
   if (!player) return;
-  const { pin, unsubs, heartbeat, timer } = player;
-  unsubs.forEach((u) => u());
-  clearInterval(heartbeat);
-  clearInterval(timer);
+  clearInterval(player.timer);
   player = null;
   store.del(sessionStorage, SESSION_KEY);
   store.del(sessionStorage, "promptbench.round");
   closeModal();
   showView("landing");
-  if (remove) {
-    fs.deleteDoc(subDoc(pin, "players", uid)).catch(fsError);
-    fs.deleteDoc(subDoc(pin, "presence", uid)).catch((err) => console.warn(err));
-  }
+  if (remove) request("leave").catch((err) => console.warn(err));
 }
 
 $("#view-player").addEventListener("click", async (e) => {
@@ -1362,14 +1191,17 @@ if (/^\d{6}$/.test(pinParam || "")) {
 }
 
 // Connect in the background, then restore this tab's session after a refresh.
-startAuth().then(async () => {
+connect().then(async () => {
   const saved = store.get(sessionStorage, SESSION_KEY);
   if (!saved || host || player || (pinParam && pinParam !== saved.pin)) return;
-  const game = await fs.getDoc(gameRef(saved.pin));
-  if (host || player) return;
-  if (!game.exists() || game.data().status === "ended") return store.del(sessionStorage, SESSION_KEY);
-  if (saved.role === "host" && game.data().hostUid === uid) { startHost(saved.pin); toast("Session restored", "success"); }
-  else if (saved.role === "player" && (await fs.getDoc(subDoc(saved.pin, "players", uid))).exists()) { startPlayer(saved.pin, saved.name); toast("Welcome back", "success"); }
+  try {
+    const me = await request("resume", { pin: saved.pin, role: saved.role });
+    if (host || player) return;
+    if (saved.role === "host") { startHost(saved.pin); toast("Session restored", "success"); }
+    else { startPlayer(saved.pin, me); toast("Welcome back", "success"); }
+  } catch (err) {
+    if (err.code === "gone") store.del(sessionStorage, SESSION_KEY);
+  }
 }).catch((err) => console.warn(err));
 </script>
 </body>

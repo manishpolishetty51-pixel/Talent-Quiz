@@ -17,6 +17,11 @@ const MAX_PLAYERS = 500;
 
 const sessions = new Map(); // pin -> session
 
+/** True for a list naming each of the four symbols exactly once. */
+const isOrder = (v) => Array.isArray(v) && v.length === 4 && [0, 1, 2, 3].every((i) => v.includes(i));
+/** An answer is one symbol, or all four in sequence for a step-order question. */
+const validChoice = (type, v) => (type === "order" ? isOrder(v) : [0, 1, 2, 3].includes(v));
+
 /* ───────────────────────────── HTTP ───────────────────────────── */
 const server = http.createServer((req, res) => {
   const route = req.url.split("?")[0];
@@ -37,7 +42,7 @@ const standings = (s) => [...s.players.values()]
   .map((p) => ({ id: p.id, n: p.name, s: p.score, c: p.correctCount }));
 
 const gameView = (s) => ({
-  pin: s.pin, status: s.status, questionIndex: s.questionIndex, totalQuestions: s.totalQuestions,
+  pin: s.pin, status: s.status, type: s.type, questionIndex: s.questionIndex, totalQuestions: s.totalQuestions,
   roundId: s.roundId, timeLimit: s.timeLimit, correctIndex: s.correctIndex, reveal: s.reveal,
   standings: s.standings, playerCount: connected(s).length,
   msLeft: s.status === "question" ? s.startedAt + s.timeLimit * 1000 - Date.now() : 0
@@ -68,13 +73,14 @@ function rosterChanged(s) {
 }
 
 /* ───────────────────────────── Game logic ─────────────────────── */
-function startQuestion(s, { index, total, time, correct }) {
+function startQuestion(s, { index, total, time, correct, type }) {
+  type = type === "order" ? "order" : "choice";
   total = Math.round(Number(total));
   const expected = s.status === "lobby" ? 0 : s.status === "reveal" || s.status === "leaderboard" ? s.questionIndex + 1 : -1;
-  if (index !== expected || !(index < total) || ![0, 1, 2, 3].includes(correct)) throw new Error("That question can't be started now.");
+  if (index !== expected || !(index < total) || !validChoice(type, correct)) throw new Error("That question can't be started now.");
   clearTimeout(s.timer);
   Object.assign(s, {
-    status: "question", questionIndex: index, totalQuestions: total, roundId: crypto.randomUUID(),
+    status: "question", type, questionIndex: index, totalQuestions: total, roundId: crypto.randomUUID(),
     timeLimit: Math.min(600, Math.max(3, Math.round(Number(time)) || 20)),
     correct, correctIndex: null, reveal: null, startedAt: Date.now()
   });
@@ -91,9 +97,11 @@ function reveal(s) {
   let fastest = null;
   for (const [token, p] of s.players) {
     const a = s.answers.get(token);
-    const right = !!a && a.choice === s.correct;
+    const right = !!a && (s.type === "order" ? a.choice.every((c, i) => c === s.correct[i]) : a.choice === s.correct);
     const points = right ? Math.round(200 + 800 * (1 - a.elapsedMs / total)) : 0;
-    if (a) distribution[a.choice]++;
+    // Multiple choice counts votes per symbol; step order counts correct placements per step.
+    if (a && s.type === "order") a.choice.forEach((c, i) => { if (c === s.correct[i]) distribution[i]++; });
+    else if (a) distribution[a.choice]++;
     p.score += points;
     p.streak = right ? p.streak + 1 : 0;
     p.correctCount += right ? 1 : 0;
@@ -173,7 +181,7 @@ function handle(ws, m) {
     let pin;
     do { pin = String(crypto.randomInt(100000, 1000000)); } while (sessions.has(pin));
     const s = {
-      pin, hostToken: m.token, host: null, status: "lobby", questionIndex: -1, totalQuestions: Math.round(Number(m.total)) || 0,
+      pin, hostToken: m.token, host: null, status: "lobby", type: "choice", questionIndex: -1, totalQuestions: Math.round(Number(m.total)) || 0,
       roundId: null, timeLimit: 0, correct: null, correctIndex: null, reveal: null, standings: [],
       players: new Map(), answers: new Map(), startedAt: 0, timer: null, touchedAt: Date.now()
     };
@@ -224,7 +232,7 @@ function handle(ws, m) {
     if (m.t === "answer") {
       const total = s.timeLimit * 1000, since = Date.now() - s.startedAt;
       if (s.status !== "question" || m.roundId !== s.roundId || since > total + GRACE_MS) throw new Error("That round is closed.");
-      if (![0, 1, 2, 3].includes(m.choice)) throw new Error("Bad request.");
+      if (!validChoice(s.type, m.choice)) throw new Error("Bad request.");
       if (!s.answers.has(seat.token)) {
         // The phone's own stopwatch counts, but it can never exceed what the server saw.
         const elapsedMs = Math.max(0, Math.min(total, since, Number(m.elapsedMs) || 0));

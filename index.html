@@ -74,6 +74,15 @@
   .pad button:disabled { opacity: .4; }
   .pad svg { width: 46%; max-width: 110px; fill: #fff; }
 
+  .order-board { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .order-col { display: grid; grid-template-rows: repeat(4, 1fr); gap: 10px; height: min(52dvh, 440px); }
+  .order-col > * { border-radius: 18px; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 0; }
+  .order-col button { border: 0; cursor: pointer; touch-action: manipulation; color: #fff; background: var(--opt); box-shadow: 0 4px 0 rgba(0,0,0,.22); }
+  .order-col button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.22); }
+  .order-col button:disabled { opacity: .4; }
+  .order-col svg { height: 55%; max-height: 52px; fill: #fff; }
+  .slot-empty { border: 2px dashed #D6D3D1; color: var(--muted); font-weight: 700; font-size: .9rem; background: rgba(255,255,255,.6); }
+
   .bar { height: 10px; background: #EEECEA; border-radius: 999px; overflow: hidden; }
   .bar > i { display: block; height: 100%; width: 100%; background: var(--ink); border-radius: 999px; transition: width .1s linear, background-color .3s; }
   .bar.urgent > i { background: var(--accent); }
@@ -138,7 +147,7 @@
       <p class="muted text-sm mt-1 mb-6">For facilitators running the room.</p>
       <ul class="space-y-3 text-sm flex-1">
         <li class="flex gap-3"><b style="color:var(--a)">▲</b><span>Participants join by QR code or 6-digit PIN. No accounts.</span></li>
-        <li class="flex gap-3"><b style="color:var(--b)">◆</b><span>Five applied-AI questions ready to go, fully editable.</span></li>
+        <li class="flex gap-3"><b style="color:var(--b)">◆</b><span>Applied-AI questions ready to go, including a step-order round.</span></li>
         <li class="flex gap-3"><b style="color:var(--c)">●</b><span>Speed-based scoring with private rankings on each phone.</span></li>
         <li class="flex gap-3"><b style="color:var(--d)">■</b><span>You choose when the leaderboard goes on the big screen.</span></li>
       </ul>
@@ -300,10 +309,21 @@ const SAMPLE_DECK = [
   { text: "Which is the most effective way to reduce hallucinations about your company's internal policies?",
     options: ["Tell the model to sound more confident", "Use a longer system persona", "Ask the same question three times", "Ground answers in retrieved source documents (RAG) and require citations"], correct: 3, time: 30 },
   { text: "What mainly distinguishes an AI agent workflow from a single-turn chat?",
-    options: ["Agents always use a larger model", "Agents plan, call tools, check results and iterate toward a goal", "Agents never need human review", "Agents answer in one pass without any context"], correct: 1, time: 30 }
+    options: ["Agents always use a larger model", "Agents plan, call tools, check results and iterate toward a goal", "Agents never need human review", "Agents answer in one pass without any context"], correct: 1, time: 30 },
+  { type: "order", text: "Put the steps of the RAG technique in the correct order, from Step 1 to Step 4.",
+    options: ["Generate an answer grounded in the retrieved passages", "Split documents into chunks and index them as embeddings", "Add the retrieved passages to the prompt", "Retrieve the chunks most relevant to the user's question"], order: [1, 3, 2, 0], time: 45 },
+  { text: "What does lowering a model's temperature setting generally do?",
+    options: ["Makes the model run on newer data", "Makes the context window larger", "Makes answers more focused and predictable", "Guarantees every answer is factually correct"], correct: 2, time: 25 },
+  { type: "order", text: "Put the steps of an AI tool-use loop in the correct order.",
+    options: ["Your application runs the tool and sends back the result", "Send the user's request along with the tool definitions", "The model writes the final answer using the result", "The model asks to call a tool with specific inputs"], order: [1, 3, 0, 2], time: 45 },
+  { text: "What is a prompt injection attack?",
+    options: ["Adding more examples to improve a prompt", "Sending a prompt that is too long for the model", "Caching a prompt to make it faster", "Untrusted text that tries to override the model's instructions"], correct: 3, time: 30 },
+  { type: "order", text: "Put the steps for improving a prompt in the correct order.",
+    options: ["Test the prompt on varied sample inputs", "Revise the prompt to fix the failures you found", "Define what a successful output looks like", "Write a first draft of the prompt"], order: [2, 3, 0, 1], time: 45 }
 ];
+const isOrder = (v) => Array.isArray(v) && v.length === 4 && [0, 1, 2, 3].every((i) => v.includes(i));
 const clampTime = (v) => Math.min(600, Math.max(3, Math.round(Number(v)) || 20));
-const validDeck = (d) => Array.isArray(d) && d.length > 0 && d.every((q) => q && typeof q.text === "string" && Array.isArray(q.options) && q.options.length === 4 && q.correct >= 0 && q.correct < 4);
+const validDeck = (d) => Array.isArray(d) && d.length > 0 && d.every((q) => q && typeof q.text === "string" && Array.isArray(q.options) && q.options.length === 4 && (q.type === "order" ? isOrder(q.order) : q.correct >= 0 && q.correct < 4));
 const savedDeck = store.get(localStorage, "promptbench.deck");
 let deck = structuredClone(validDeck(savedDeck) ? savedDeck : SAMPLE_DECK);
 
@@ -562,6 +582,7 @@ const questionHTML = (g) => {
     <div class="flex flex-wrap items-center gap-3 mb-3">
       <span class="badge mono">Q ${g.questionIndex + 1} / ${g.totalQuestions}</span>
       <span class="badge"><span class="mono" id="h-answers">0 / 0</span> answered</span>
+      ${q.type === "order" ? `<span class="badge">Step order</span>` : ""}
       <span class="ml-auto mono text-3xl font-extrabold" id="h-time">${g.timeLimit}s</span>
       <button class="btn btn-ink btn-sm" data-act="reveal">Reveal Early</button>
     </div>
@@ -602,6 +623,7 @@ const revealHTML = (g) => {
   const q = deck[g.questionIndex] || { text: "", options: ["", "", "", ""] };
   const r = g.reveal || { distribution: [0, 0, 0, 0], fastest: null };
   const max = Math.max(1, ...r.distribution);
+  const steps = g.type === "order" ? g.correctIndex : null;
   const answered = g.questionIndex + 1; // rounds played so far
   return `
   <div class="pop">
@@ -627,22 +649,27 @@ const revealHTML = (g) => {
     </div>
     <h2 class="text-xl md:text-2xl font-bold mb-4 break-words">${esc(q.text)}</h2>
     <div class="card p-5 mb-4">
-      <p class="muted text-xs uppercase tracking-widest mb-3">Response distribution</p>
+      <p class="muted text-xs uppercase tracking-widest mb-3">${steps ? "Players who placed each step correctly" : "Response distribution"}</p>
       <div class="grid grid-cols-4 gap-4 items-end" style="height:220px">
-        ${r.distribution.map((n, i) => `
-          <div class="h-full flex flex-col justify-end items-center gap-2 opt-${i}">
-            <span class="mono font-bold">${n}${i === g.correctIndex ? " ✓" : ""}</span>
-            <div class="w-full max-w-[110px] rounded-t-xl rise" style="height:${Math.max(3, (n / max) * 70)}%;background:var(--opt);opacity:${i === g.correctIndex ? 1 : .3}"></div>
-            ${sym(i, 34)}
-          </div>`).join("")}
+        ${r.distribution.map((n, i) => {
+          const s = steps ? steps[i] : i, lit = steps || i === g.correctIndex;
+          return `
+          <div class="h-full flex flex-col justify-end items-center gap-2 opt-${s}">
+            <span class="mono font-bold">${n}${!steps && lit ? " ✓" : ""}</span>
+            <div class="w-full max-w-[110px] rounded-t-xl rise" style="height:${Math.max(3, (n / max) * (steps ? 60 : 70))}%;background:var(--opt);opacity:${lit ? 1 : .3}"></div>
+            ${sym(s, 34)}
+            ${steps ? `<span class="text-xs font-semibold muted">Step ${i + 1}</span>` : ""}
+          </div>`;
+        }).join("")}
       </div>
     </div>
     <div class="grid sm:grid-cols-2 gap-3">
-      ${q.options.map((o, i) => {
-        const ok = i === g.correctIndex;
+      ${(steps || [0, 1, 2, 3]).map((i, step) => {
+        const ok = steps || i === g.correctIndex;
         return `<div class="card p-4 flex items-center gap-3 opt-${i}" style="${ok ? "border:2px solid var(--ok);background:#F0FDF4" : "opacity:.55"}">
-          ${sym(i, 40)}<span class="font-semibold flex-1 min-w-0 break-words">${esc(o)}</span>
-          ${ok ? `<span class="font-extrabold text-xl" style="color:var(--ok)" aria-label="Correct answer">✓</span>` : ""}
+          ${steps ? `<span class="badge mono">Step ${step + 1}</span>` : ""}
+          ${sym(i, 40)}<span class="font-semibold flex-1 min-w-0 break-words">${esc(q.options[i])}</span>
+          ${!steps && ok ? `<span class="font-extrabold text-xl" style="color:var(--ok)" aria-label="Correct answer">✓</span>` : ""}
         </div>`;
       }).join("")}
     </div>
@@ -735,7 +762,10 @@ function hostTick() {
 /** Sends a host command; the server replies with the new state. */
 const command = (type, data) => request(type, data).catch(showError);
 
-const startQuestion = (index) => request("start", { index, total: deck.length, time: clampTime(deck[index].time), correct: deck[index].correct });
+const startQuestion = (index) => {
+  const q = deck[index], order = q.type === "order";
+  return request("start", { index, total: deck.length, time: clampTime(q.time), type: order ? "order" : "choice", correct: order ? q.order : q.correct });
+};
 
 async function advance() {
   const g = host?.game;
@@ -813,9 +843,12 @@ function deckEditor() {
       <h3 class="text-xl font-extrabold">Question Deck</h3>
       <button class="btn btn-soft btn-sm" data-e="sample">Restore sample questions</button>
     </div>
-    <p class="muted text-sm mt-1">Click a symbol to mark the correct answer.</p>
+    <p class="muted text-sm mt-1">Multiple choice: click the correct symbol. Step order: click all four symbols from Step 1 to Step 4.</p>
     <div id="deck-list" class="space-y-4 mt-4"></div>
-    <button class="btn btn-soft w-full mt-4" data-e="add">+ Add question</button>
+    <div class="grid sm:grid-cols-2 gap-2 mt-4">
+      <button class="btn btn-soft" data-e="add">+ Add question</button>
+      <button class="btn btn-soft" data-e="add-order">+ Add step-order question</button>
+    </div>
     <div class="flex justify-end gap-2 mt-5">
       <button class="btn btn-soft" data-close>Cancel</button>
       <button class="btn btn-primary" data-e="save">Save Deck</button>
@@ -825,7 +858,7 @@ function deckEditor() {
     list.innerHTML = draft.map((q, qi) => `
       <div class="border rounded-2xl p-4" style="border-color:var(--line)" data-q="${qi}">
         <div class="flex items-center justify-between gap-2 mb-2">
-          <span class="badge mono">Q${qi + 1}</span>
+          <span class="badge mono">Q${qi + 1}${q.type === "order" ? " · Step order" : ""}</span>
           <div class="flex items-center gap-2">
             <label class="flex items-center gap-1 text-sm">⏱
               <input type="number" min="3" max="600" class="field mono !w-24 !py-1 text-right" data-f="time" value="${esc(q.time)}" aria-label="Time limit in seconds" /> s
@@ -837,11 +870,12 @@ function deckEditor() {
         <div class="grid sm:grid-cols-2 gap-2 mt-2">
           ${q.options.map((o, i) => `
             <div class="flex items-center gap-2">
-              <button class="relative btn !p-0" data-e="correct" data-i="${i}" aria-pressed="${q.correct === i}" aria-label="Mark ${OPTIONS[i].name} correct">
+              <button class="relative btn !p-0" data-e="correct" data-i="${i}" aria-label="${q.type === "order" ? "Set step for" : "Mark correct:"} ${OPTIONS[i].name}">
                 ${sym(i, 40)}
-                ${q.correct === i ? `<span class="absolute -top-1 -right-1 w-5 h-5 rounded-full grid place-items-center text-white text-xs border-2 border-white" style="background:var(--ok)">✓</span>` : ""}
+                ${q.type === "order" && q.order.includes(i) ? `<span class="absolute -top-1 -right-1 w-5 h-5 rounded-full grid place-items-center text-white text-xs border-2 border-white" style="background:var(--ink)">${q.order.indexOf(i) + 1}</span>` : ""}
+                ${q.type !== "order" && q.correct === i ? `<span class="absolute -top-1 -right-1 w-5 h-5 rounded-full grid place-items-center text-white text-xs border-2 border-white" style="background:var(--ok)">✓</span>` : ""}
               </button>
-              <input class="field text-sm !py-2" maxlength="160" data-f="opt" data-i="${i}" value="${esc(o)}" placeholder="Option ${OPTIONS[i].letter}" />
+              <input class="field text-sm !py-2" maxlength="160" data-f="opt" data-i="${i}" value="${esc(o)}" placeholder="${q.type === "order" ? "Step" : "Option"} ${OPTIONS[i].letter}" />
             </div>`).join("")}
         </div>
       </div>`).join("") || `<p class="muted text-sm text-center py-4">No questions yet.</p>`;
@@ -859,15 +893,30 @@ function deckEditor() {
     if (!b) return;
     const qi = Number(b.closest("[data-q]")?.dataset.q);
     const act = b.dataset.e;
-    if (act === "correct") { draft[qi].correct = Number(b.dataset.i); draw(); }
+    if (act === "correct") {
+      const q = draft[qi], i = Number(b.dataset.i);
+      if (q.type !== "order") q.correct = i;
+      else if (q.order.length === 4) q.order = [i];   // start the sequence again
+      else if (!q.order.includes(i)) q.order.push(i);
+      draw();
+    }
     if (act === "delete") { draft.splice(qi, 1); draw(); }
     if (act === "sample") { draft = structuredClone(SAMPLE_DECK); draw(); }
-    if (act === "add") { draft.push({ text: "", options: ["", "", "", ""], correct: 0, time: 20 }); draw(); list.lastElementChild.scrollIntoView({ behavior: "smooth", block: "center" }); }
+    if (act === "add" || act === "add-order") {
+      draft.push(act === "add" ? { text: "", options: ["", "", "", ""], correct: 0, time: 20 } : { type: "order", text: "", options: ["", "", "", ""], order: [], time: 45 });
+      draw();
+      list.lastElementChild.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
     if (act === "save") {
       if (!draft.length) return toast("Add at least one question.", "error");
       const bad = draft.findIndex((q) => !q.text.trim() || q.options.some((o) => !o.trim()));
       if (bad >= 0) return toast(`Question ${bad + 1} needs text and all four options.`, "error");
-      deck = draft.map((q) => ({ text: q.text.trim(), options: q.options.map((o) => o.trim()), correct: q.correct, time: clampTime(q.time) }));
+      const unsorted = draft.findIndex((q) => q.type === "order" && !isOrder(q.order));
+      if (unsorted >= 0) return toast(`Question ${unsorted + 1}: click all four symbols to set the step order.`, "error");
+      deck = draft.map((q) => ({
+        text: q.text.trim(), options: q.options.map((o) => o.trim()), time: clampTime(q.time),
+        ...(q.type === "order" ? { type: "order", order: q.order } : { correct: q.correct })
+      }));
       store.set(localStorage, "promptbench.deck", deck);
       closeModal();
       renderHost(true);
@@ -963,6 +1012,8 @@ function onPlayerState({ game: g, me }) {
     const same = saved?.roundId === g.roundId;
     player.receivedAt = same ? saved.at : Date.now();
     player.answer = same ? saved.answer : null;
+    // Step order: a shuffled tray of symbols on the left, four empty step boxes on the right.
+    player.build = (same && saved.build) || { tray: shuffled([0, 1, 2, 3]), slots: [null, null, null, null] };
     saveRound(g.roundId);
   }
   player.game = g;
@@ -970,7 +1021,14 @@ function onPlayerState({ game: g, me }) {
   renderPlayer();
 }
 
-const saveRound = (roundId) => store.set(sessionStorage, "promptbench.round", { roundId, at: player.receivedAt, answer: player.answer });
+const saveRound = (roundId) => store.set(sessionStorage, "promptbench.round", { roundId, at: player.receivedAt, answer: player.answer, build: player.build });
+function shuffled(list) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
 
 function renderPlayerShell() {
   $("#view-player").innerHTML = `
@@ -1000,7 +1058,7 @@ function renderPlayer() {
     player.screen = key;
     const stage = $("#p-stage");
     if (g.status === "lobby") stage.innerHTML = waitHTML();
-    else if (g.status === "question") stage.innerHTML = player.answer ? lockedHTML(g) : padHTML(g);
+    else if (g.status === "question") stage.innerHTML = player.answer ? lockedHTML(g) : g.type === "order" ? orderHTML(g) : padHTML(g);
     else if (g.status === "podium") { stage.innerHTML = finalHTML(g, me); sound.fanfare(); if (rankOf(g.standings || [], me.score) <= 3) confetti(90); }
     else if (scored) {
       stage.innerHTML = resultHTML(g, me);
@@ -1043,14 +1101,44 @@ const padHTML = (g) => `
     </div>
   </div>`;
 
+const orderBoardHTML = () => {
+  const { tray, slots } = player.build;
+  const button = (act, value, i, label = "") => `<button class="opt-${i}" data-act="${act}" data-i="${value}" aria-label="${label} ${OPTIONS[i].name}">${label && `<b>${label}</b>`}${svg(i)}</button>`;
+  return `
+    <div class="order-board">
+      <div class="order-col">${tray.map((i) => slots.includes(i) ? `<div class="slot-empty" aria-hidden="true"></div>` : button("pick", i, i)).join("")}</div>
+      <div class="order-col">${slots.map((i, n) => i === null ? `<div class="slot-empty">Step ${n + 1}</div>` : button("unpick", n, i, `Step ${n + 1}`)).join("")}</div>
+    </div>
+    <button class="btn btn-primary w-full text-base py-3 mt-4" data-act="submit" ${slots.includes(null) ? "disabled" : ""}>Submit order</button>`;
+};
+
+const orderHTML = (g) => `
+  <div class="pop">
+    ${timerHTML(g)}
+    <p class="text-center muted text-sm my-3" id="p-hint">Tap the symbols in step order. Tap a step box to undo.</p>
+    <div id="p-order">${orderBoardHTML()}</div>
+  </div>`;
+
+/** Moves a symbol into the next empty step box, or back out of one. */
+function editOrder(act, value) {
+  const p = player, g = p?.game;
+  if (!g || p.answer || Date.now() - p.receivedAt > g.timeLimit * 1000) return;
+  const { slots } = p.build;
+  if (act === "unpick") slots[value] = null;
+  else if (!slots.includes(value)) slots[slots.indexOf(null)] = value;
+  saveRound(g.roundId);
+  sound.tap();
+  $("#p-order").innerHTML = orderBoardHTML();
+}
+
 const lockedHTML = (g) => {
   const { choice, elapsedMs } = player.answer;
   return `
   <div class="pop">
     ${timerHTML(g)}
     <div class="card p-10 text-center mt-5">
-      ${sym(choice, 112)}
-      <h2 class="text-2xl font-extrabold mt-5">Locked in: ${OPTIONS[choice].name}</h2>
+      ${Array.isArray(choice) ? `<div class="flex justify-center gap-2">${choice.map((i, n) => `<div>${sym(i, 52)}<p class="text-xs muted mt-1">Step ${n + 1}</p></div>`).join("")}</div>` : sym(choice, 112)}
+      <h2 class="text-2xl font-extrabold mt-5">Locked in${Array.isArray(choice) ? "" : `: ${OPTIONS[choice].name}`}</h2>
       <p class="mono text-lg mt-2">Answered in ${secs(elapsedMs)}</p>
       <p class="muted text-sm mt-4 pulse">Waiting for the reveal…</p>
     </div>
@@ -1132,7 +1220,7 @@ function playerTick() {
     bar.classList.toggle("urgent", left <= 5000);
   }
   if (left <= 0 && !player.answer) {
-    $$("#p-stage .pad button").forEach((b) => (b.disabled = true));
+    $$("#p-stage .pad button, #p-order button").forEach((b) => (b.disabled = true));
     const hint = $("#p-hint");
     if (hint) hint.textContent = "Time's up. Waiting for the reveal…";
   }
@@ -1176,6 +1264,8 @@ $("#view-player").addEventListener("click", async (e) => {
   const el = e.target.closest("[data-act]");
   if (!el || !player) return;
   if (el.dataset.act === "answer") submitAnswer(Number(el.dataset.i));
+  if (el.dataset.act === "pick" || el.dataset.act === "unpick") editOrder(el.dataset.act, Number(el.dataset.i));
+  if (el.dataset.act === "submit" && !player.build.slots.includes(null)) submitAnswer([...player.build.slots]);
   if (el.dataset.act === "leave" && (await confirmModal("Leave this session?", "Your score will be removed.", "Leave"))) leavePlayer(true);
 });
 

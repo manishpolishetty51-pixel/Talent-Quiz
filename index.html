@@ -77,8 +77,13 @@
   .order-board { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   .order-col { display: grid; grid-template-rows: repeat(4, 1fr); gap: 10px; height: min(52dvh, 440px); }
   .order-col > * { border-radius: 18px; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 0; }
-  .order-col button { border: 0; cursor: pointer; touch-action: manipulation; color: #fff; background: var(--opt); box-shadow: 0 4px 0 rgba(0,0,0,.22); }
-  .order-col button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.22); }
+  .order-col button { width: 100%; height: 100%; border: 0; border-radius: 18px; display: flex; align-items: center; justify-content: center; gap: 10px;
+    cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    color: #fff; background: var(--opt); box-shadow: 0 4px 0 rgba(0,0,0,.22); }
+  .order-col button.lifted { opacity: .25; }
+  .drag-ghost { position: fixed; z-index: 70; pointer-events: none; border-radius: 18px; display: grid; place-items: center; background: var(--opt); transform: scale(1.06); box-shadow: 0 16px 30px -8px rgba(23,23,23,.45); }
+  .drag-ghost svg { height: 55%; max-height: 52px; fill: #fff; }
+  .order-col .over { outline: 3px solid var(--ink); outline-offset: 2px; }
   .order-col button:disabled { opacity: .4; }
   .order-col svg { height: 55%; max-height: 52px; fill: #fff; }
   .slot-empty { border: 2px dashed #D6D3D1; color: var(--muted); font-weight: 700; font-size: .9rem; background: rgba(255,255,255,.6); }
@@ -1056,6 +1061,7 @@ function renderPlayer() {
     : g.status;
   if (player.screen !== key) {
     player.screen = key;
+    endDrag();
     const stage = $("#p-stage");
     if (g.status === "lobby") stage.innerHTML = waitHTML();
     else if (g.status === "question") stage.innerHTML = player.answer ? lockedHTML(g) : g.type === "order" ? orderHTML(g) : padHTML(g);
@@ -1103,11 +1109,11 @@ const padHTML = (g) => `
 
 const orderBoardHTML = () => {
   const { tray, slots } = player.build;
-  const button = (act, value, i, label = "") => `<button class="opt-${i}" data-act="${act}" data-i="${value}" aria-label="${label} ${OPTIONS[i].name}">${label && `<b>${label}</b>`}${svg(i)}</button>`;
+  const button = (from, i, label = "") => `<button class="opt-${i}" data-from="${from}" data-i="${i}" aria-label="${label} ${OPTIONS[i].name}">${label && `<b>${label}</b>`}${svg(i)}</button>`;
   return `
     <div class="order-board">
-      <div class="order-col">${tray.map((i) => slots.includes(i) ? `<div class="slot-empty" aria-hidden="true"></div>` : button("pick", i, i)).join("")}</div>
-      <div class="order-col">${slots.map((i, n) => i === null ? `<div class="slot-empty">Step ${n + 1}</div>` : button("unpick", n, i, `Step ${n + 1}`)).join("")}</div>
+      <div class="order-col" data-tray>${tray.map((i) => slots.includes(i) ? `<div class="slot-empty" aria-hidden="true"></div>` : button("tray", i, "")).join("")}</div>
+      <div class="order-col">${slots.map((i, n) => `<div data-slot="${n}" class="${i === null ? "slot-empty" : ""}">${i === null ? `Step ${n + 1}` : button(n, i, `Step ${n + 1}`)}</div>`).join("")}</div>
     </div>
     <button class="btn btn-primary w-full text-base py-3 mt-4" data-act="submit" ${slots.includes(null) ? "disabled" : ""}>Submit order</button>`;
 };
@@ -1115,21 +1121,74 @@ const orderBoardHTML = () => {
 const orderHTML = (g) => `
   <div class="pop">
     ${timerHTML(g)}
-    <p class="text-center muted text-sm my-3" id="p-hint">Tap the symbols in step order. Tap a step box to undo.</p>
+    <p class="text-center muted text-sm my-3" id="p-hint">Drag each symbol into its step. Drag it back to remove it.</p>
     <div id="p-order">${orderBoardHTML()}</div>
   </div>`;
 
-/** Moves a symbol into the next empty step box, or back out of one. */
-function editOrder(act, value) {
+/**
+ * Places a symbol. `from` is "tray" or a step index; `to` is a step index or "tray".
+ * Dropping on a filled step swaps the two steps, or sends the old symbol back to the tray.
+ */
+function moveSymbol(symbol, from, to) {
   const p = player, g = p?.game;
-  if (!g || p.answer || Date.now() - p.receivedAt > g.timeLimit * 1000) return;
+  if (!g || p.answer || Date.now() - p.receivedAt > g.timeLimit * 1000 || from === to) return;
   const { slots } = p.build;
-  if (act === "unpick") slots[value] = null;
-  else if (!slots.includes(value)) slots[slots.indexOf(null)] = value;
+  if (to === "tray") slots[from] = null;
+  else {
+    if (from !== "tray") slots[from] = slots[to];
+    slots[to] = symbol;
+  }
   saveRound(g.roundId);
   sound.tap();
   $("#p-order").innerHTML = orderBoardHTML();
 }
+
+/* Pointer events cover touch, pen and mouse; the built-in HTML drag API does not work on phones. */
+let drag = null;
+
+const dropTarget = (x, y) => {
+  const el = document.elementFromPoint(x, y)?.closest("#p-order [data-slot], #p-order [data-tray]");
+  return el ? { el, to: el.dataset.slot === undefined ? "tray" : Number(el.dataset.slot) } : null;
+};
+function endDrag() {
+  if (!drag) return;
+  drag.ghost.remove();
+  drag.source.classList.remove("lifted");
+  $$("#p-order .over").forEach((el) => el.classList.remove("over"));
+  drag = null;
+}
+
+// Keeps a quick drag from counting as a swipe, which would swallow the next tap (for example on Submit).
+document.addEventListener("touchstart", (e) => { if (e.target.closest("#p-order [data-from]")) e.preventDefault(); }, { passive: false });
+document.addEventListener("pointerdown", (e) => {
+  const source = e.target.closest("#p-order [data-from]");
+  if (!source || source.disabled || drag || e.button !== 0) return;
+  e.preventDefault();
+  const box = source.getBoundingClientRect();
+  const symbol = Number(source.dataset.i);
+  const ghost = document.createElement("div");
+  ghost.className = `drag-ghost opt-${symbol}`;
+  ghost.innerHTML = svg(symbol);
+  Object.assign(ghost.style, { width: `${box.width}px`, height: `${box.height}px`, left: `${e.clientX - box.width / 2}px`, top: `${e.clientY - box.height / 2}px` });
+  document.body.appendChild(ghost);
+  source.classList.add("lifted");
+  drag = { pointer: e.pointerId, symbol, source, ghost, from: source.dataset.from === "tray" ? "tray" : Number(source.dataset.from) };
+});
+document.addEventListener("pointermove", (e) => {
+  if (!drag || e.pointerId !== drag.pointer) return;
+  drag.ghost.style.left = `${e.clientX - drag.ghost.offsetWidth / 2}px`;
+  drag.ghost.style.top = `${e.clientY - drag.ghost.offsetHeight / 2}px`;
+  $$("#p-order .over").forEach((el) => el.classList.remove("over"));
+  dropTarget(e.clientX, e.clientY)?.el.classList.add("over");
+});
+document.addEventListener("pointerup", (e) => {
+  if (!drag || e.pointerId !== drag.pointer) return;
+  const { symbol, from } = drag;
+  const target = dropTarget(e.clientX, e.clientY);
+  endDrag();
+  if (target) moveSymbol(symbol, from, target.to);
+});
+document.addEventListener("pointercancel", (e) => { if (drag && e.pointerId === drag.pointer) endDrag(); });
 
 const lockedHTML = (g) => {
   const { choice, elapsedMs } = player.answer;
@@ -1221,6 +1280,7 @@ function playerTick() {
   }
   if (left <= 0 && !player.answer) {
     $$("#p-stage .pad button, #p-order button").forEach((b) => (b.disabled = true));
+    endDrag();
     const hint = $("#p-hint");
     if (hint) hint.textContent = "Time's up. Waiting for the reveal…";
   }
@@ -1264,7 +1324,6 @@ $("#view-player").addEventListener("click", async (e) => {
   const el = e.target.closest("[data-act]");
   if (!el || !player) return;
   if (el.dataset.act === "answer") submitAnswer(Number(el.dataset.i));
-  if (el.dataset.act === "pick" || el.dataset.act === "unpick") editOrder(el.dataset.act, Number(el.dataset.i));
   if (el.dataset.act === "submit" && !player.build.slots.includes(null)) submitAnswer([...player.build.slots]);
   if (el.dataset.act === "leave" && (await confirmModal("Leave this session?", "Your score will be removed.", "Leave"))) leavePlayer(true);
 });

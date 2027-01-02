@@ -146,14 +146,11 @@
   .sound-btn .off, .sound-btn[aria-pressed="true"] .on { display: none; }
   .sound-btn[aria-pressed="true"] .off { display: block; }
 
-  .media-stage { display: grid; grid-template-columns: 130px 1fr 130px; align-items: center; gap: 16px; }
-  .media-stage .orb { width: 112px; height: 112px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; justify-self: center; color: #fff; background: var(--d); box-shadow: var(--shadow); }
   .media { position: relative; display: inline-block; max-width: 100%; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); vertical-align: top; }
   .media img { display: block; height: 36vh; max-width: 100%; object-fit: contain; }
   .tiles { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); }
   .tiles i { background: var(--panel); outline: 1px solid var(--line); animation: tileOff .4s ease forwards; }
   @keyframes tileOff { to { opacity: 0; transform: scale(.6); visibility: hidden; } }
-  @media (max-width: 700px) { .media-stage { grid-template-columns: 1fr 1fr; } .media-stage > .media-slot { grid-column: 1 / -1; grid-row: 1; } }
 
   .confetti { position: fixed; top: -14px; z-index: 50; pointer-events: none; width: 9px; height: 14px; border-radius: 2px; animation: fall linear forwards; }
   @keyframes fall { to { transform: translate3d(var(--dx), 108vh, 0) rotate(var(--rot)); } }
@@ -675,12 +672,8 @@ const mediaQuestionHTML = (g, q) => `
   <div class="card px-6 py-4 text-center">
     <h2 class="text-2xl md:text-3xl font-bold leading-snug break-words">${esc(q.text)}</h2>
   </div>
-  <div class="media-stage mt-4">
-    <div class="orb"><span class="mono text-3xl font-extrabold" id="h-time">${g.timeLimit}s</span></div>
-    <div class="media-slot text-center min-w-0">
-      <div class="media"><img src="${esc(q.image)}" alt="Question image" />${q.tiles ? tilesHTML(g) : ""}</div>
-    </div>
-    <div class="orb"><span class="mono text-2xl font-extrabold" id="h-answers">0 / 0</span><span class="text-xs font-semibold">answered</span></div>
+  <div class="mt-4 text-center">
+    <div class="media"><img src="${esc(q.image)}" alt="Question image" />${q.tiles ? tilesHTML(g) : ""}</div>
   </div>`;
 
 const questionHTML = (g) => {
@@ -690,13 +683,13 @@ const questionHTML = (g) => {
   <div class="pop">
     <div class="flex flex-wrap items-center gap-3 mb-3">
       <span class="badge mono">Q ${g.questionIndex + 1} / ${g.totalQuestions}</span>
-      ${q.image ? "" : `<span class="badge"><span class="mono" id="h-answers">0 / 0</span> answered</span>`}
+      <span class="badge"><span class="mono" id="h-answers">0 / 0</span> answered</span>
       ${q.type === "order" ? `<span class="badge">Step order</span>` : ""}
-      ${q.image ? "" : `<span class="ml-auto mono text-3xl font-extrabold" id="h-time">${g.timeLimit}s</span>`}
-      <button class="btn btn-ink btn-sm ${q.image ? "ml-auto" : ""}" data-act="reveal">Reveal Early</button>
+      <span class="ml-auto mono text-3xl font-extrabold" id="h-time">${g.timeLimit}s</span>
+      <button class="btn btn-ink btn-sm" data-act="reveal">Reveal Early</button>
     </div>
     <div class="bar" id="h-bar"><i></i></div>
-    ${q.image ? `<div class="mt-4">${mediaQuestionHTML(g, q)}</div>` : `
+    ${q.image ? `<div class="mt-5">${mediaQuestionHTML(g, q)}</div>` : `
     <div class="card p-8 md:p-12 mt-5 text-center">
       <h2 class="text-2xl md:text-4xl font-bold leading-snug break-words">${esc(q.text)}</h2>
     </div>`}

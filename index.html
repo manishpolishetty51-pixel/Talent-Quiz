@@ -9,6 +9,16 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+<script>
+  // Runs before the page paints: the saved choice wins, otherwise follow the device setting.
+  (() => {
+    let saved = null;
+    try { saved = localStorage.getItem("promptbench.theme"); } catch { /* storage blocked */ }
+    const theme = saved === "light" || saved === "dark" ? saved : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]').content = theme === "dark" ? "#121110" : "#F9F8F6";
+  })();
+</script>
 <script src="https://cdn.tailwindcss.com"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
@@ -17,6 +27,22 @@
     --accent: #C25E3A; --accent-hover: #AE5231;
     --a: #C25E3A; --b: #2563EB; --c: #0D9488; --d: #7C3AED; --ok: #16A34A; --bad: #DC2626;
     --shadow: 0 1px 2px rgba(23,23,23,.04), 0 4px 12px rgba(23,23,23,.04), 0 16px 40px -12px rgba(23,23,23,.08);
+    --surface: #FFFFFF; --surface-hover: #FDFCFB; --line-strong: #D6D3D1; --track: #EEECEA;
+    --header: rgba(249,248,246,.88); --slot: rgba(255,255,255,.6); --panel: #171717;
+    --ink-hover: #2b2b2b; --ink-edge: #000;
+    --ok-bg: #F0FDF4; --ok-text: #15803D; --bad-bg: #FEF2F2; --bad-text: #B91C1C;
+    --warn-bg: #FFFBEB; --warn-text: #92400E; --me-bg: #FBEDE7; --highlight: #FFF7ED;
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --bg: #121110; --card: #1C1A19; --line: #34302E; --ink: #F5F5F4; --muted: #A8A29E;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 12px rgba(0,0,0,.25), 0 16px 40px -12px rgba(0,0,0,.5);
+    --surface: #262322; --surface-hover: #302C2A; --line-strong: #57514E; --track: #2E2A28;
+    --header: rgba(18,17,16,.88); --slot: rgba(255,255,255,.03); --panel: #3B3634;
+    --ink-hover: #FFFFFF; --ink-edge: #8F8A87;
+    --ok-bg: #10291A; --ok-text: #4ADE80; --bad-bg: #2F1515; --bad-text: #F87171;
+    --warn-bg: #2E230F; --warn-text: #FCD34D; --me-bg: #3A241B; --highlight: #2E2018;
+    color-scheme: dark;
   }
   * { -webkit-tap-highlight-color: transparent; }
   body {
@@ -43,23 +69,23 @@
   .btn:disabled { opacity: .55; cursor: not-allowed; }
   .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 2px 0 #96452A, 0 8px 18px -8px rgba(194,94,58,.6); }
   .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
-  .btn-ink { background: var(--ink); color: #fff; box-shadow: 0 2px 0 #000, 0 8px 18px -8px rgba(23,23,23,.5); }
-  .btn-ink:hover:not(:disabled) { background: #2b2b2b; }
-  .btn-soft { background: #fff; color: var(--ink); border-color: var(--line); box-shadow: 0 1px 2px rgba(23,23,23,.06); }
-  .btn-soft:hover:not(:disabled) { border-color: #D6D3D1; background: #FDFCFB; }
+  .btn-ink { background: var(--ink); color: var(--bg); box-shadow: 0 2px 0 var(--ink-edge), 0 8px 18px -8px rgba(23,23,23,.5); }
+  .btn-ink:hover:not(:disabled) { background: var(--ink-hover); }
+  .btn-soft { background: var(--surface); color: var(--ink); border-color: var(--line); box-shadow: 0 1px 2px rgba(23,23,23,.06); }
+  .btn-soft:hover:not(:disabled) { border-color: var(--line-strong); background: var(--surface-hover); }
   .btn-sm { padding: .4rem .75rem; font-size: .85rem; border-radius: 10px; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-  .field { width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: .75rem .9rem; transition: border-color .15s, box-shadow .15s; }
+  .field { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: .75rem .9rem; transition: border-color .15s, box-shadow .15s; }
   .field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(194,94,58,.15); }
 
   .toggle { display: inline-flex; align-items: center; gap: .5rem; font-size: .82rem; font-weight: 600; cursor: pointer; }
-  .toggle .track { width: 38px; height: 22px; border-radius: 999px; background: #D6D3D1; position: relative; transition: background .2s; }
+  .toggle .track { width: 38px; height: 22px; border-radius: 999px; background: var(--line-strong); position: relative; transition: background .2s; }
   .toggle .track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s cubic-bezier(.4,1.4,.5,1); }
   .toggle[aria-checked="true"] .track { background: var(--accent); }
   .toggle[aria-checked="true"] .track::after { transform: translateX(16px); }
 
-  .badge { display: inline-flex; align-items: center; gap: .35rem; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: .25rem .7rem; font-size: .8rem; font-weight: 600; }
+  .badge { display: inline-flex; align-items: center; gap: .35rem; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: .25rem .7rem; font-size: .8rem; font-weight: 600; }
   .avatar { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; color: #fff; font-weight: 700; font-size: .8rem; flex: none; }
 
   .opt-0 { --opt: var(--a); } .opt-1 { --opt: var(--b); } .opt-2 { --opt: var(--c); } .opt-3 { --opt: var(--d); }
@@ -86,9 +112,9 @@
   .order-col .over { outline: 3px solid var(--ink); outline-offset: 2px; }
   .order-col button:disabled { opacity: .4; }
   .order-col svg { height: 55%; max-height: 52px; fill: #fff; }
-  .slot-empty { border: 2px dashed #D6D3D1; color: var(--muted); font-weight: 700; font-size: .9rem; background: rgba(255,255,255,.6); }
+  .slot-empty { border: 2px dashed var(--line-strong); color: var(--muted); font-weight: 700; font-size: .9rem; background: var(--slot); }
 
-  .bar { height: 10px; background: #EEECEA; border-radius: 999px; overflow: hidden; }
+  .bar { height: 10px; background: var(--track); border-radius: 999px; overflow: hidden; }
   .bar > i { display: block; height: 100%; width: 100%; background: var(--ink); border-radius: 999px; transition: width .1s linear, background-color .3s; }
   .bar.urgent > i { background: var(--accent); }
 
@@ -100,7 +126,7 @@
   @keyframes rise { from { transform: scaleY(0); } }
 
   #toasts { position: fixed; top: 70px; right: 14px; z-index: 80; display: flex; flex-direction: column; gap: 8px; width: min(340px, calc(100vw - 28px)); pointer-events: none; }
-  .toast { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--ink); border-radius: 12px; box-shadow: var(--shadow); padding: .7rem .9rem; font-size: .87rem; font-weight: 500; animation: popIn .3s both; transition: opacity .3s, transform .3s; }
+  .toast { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--ink); border-radius: 12px; box-shadow: var(--shadow); padding: .7rem .9rem; font-size: .87rem; font-weight: 500; animation: popIn .3s both; transition: opacity .3s, transform .3s; }
   .toast.success { border-left-color: var(--ok); } .toast.error { border-left-color: var(--bad); } .toast.warn { border-left-color: #D97706; }
   .toast.out { opacity: 0; transform: translateX(20px); }
 
@@ -109,6 +135,16 @@
 
   .qr { background: #fff; padding: 12px; border: 1px solid var(--line); border-radius: 16px; display: inline-block; }
   .qr img, .qr canvas { width: 100% !important; height: auto !important; }
+
+  .theme-btn { display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; flex: none; border-radius: 10px; }
+  .theme-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  /* Moon while light, sun while dark: the icon shows what a click switches to. */
+  .theme-btn .sun, [data-theme="dark"] .theme-btn .moon { display: none; }
+  [data-theme="dark"] .theme-btn .sun { display: block; }
+
+  #view-player .theme-btn { width: 30px; }
+  .sound-btn .off, .sound-btn[aria-pressed="true"] .on { display: none; }
+  .sound-btn[aria-pressed="true"] .off { display: block; }
 
   .confetti { position: fixed; top: -14px; z-index: 50; pointer-events: none; width: 9px; height: 14px; border-radius: 2px; animation: fall linear forwards; }
   @keyframes fall { to { transform: translate3d(var(--dx), 108vh, 0) rotate(var(--rot)); } }
@@ -121,13 +157,17 @@
 <!-- ═════════════ Landing (static markup: paints before any JavaScript runs) ═════════════ -->
 <main id="view-landing" class="flex-1 w-full max-w-5xl mx-auto px-4 py-8 md:py-14 pop">
   <div class="flex items-center gap-3 mb-8">
-    <span class="avatar" style="background:var(--ink);width:44px;height:44px">
+    <span class="avatar" style="background:var(--panel);width:44px;height:44px">
       <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 4l9 16H3z" fill="#C25E3A"/></svg>
     </span>
     <div>
       <div class="font-head text-xl font-extrabold">PromptBench</div>
       <div class="muted text-sm">Live quizzes for teams learning applied AI</div>
     </div>
+    <button type="button" class="btn btn-soft theme-btn ml-auto" data-theme-toggle>
+      <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
+      <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
   </div>
 
   <div class="grid md:grid-cols-2 gap-6 items-stretch">
@@ -198,7 +238,7 @@ const svg = (i) => `<svg viewBox="0 0 24 24" aria-hidden="true">${OPTIONS[i].pat
 const sym = (i, size = 44) => `<span class="sym opt-${i}" style="width:${size}px;height:${size}px">${svg(i)}</span>`;
 const initials = (name) => String(name || "?").trim().split(/\s+/).slice(0, 2).map((w) => Array.from(w)[0] || "").join("").toUpperCase() || "?";
 const avatar = (name, id = name) => {
-  const colors = ["#C25E3A", "#2563EB", "#0D9488", "#7C3AED", "#B45309", "#BE185D", "#171717"];
+  const colors = ["#C25E3A", "#2563EB", "#0D9488", "#7C3AED", "#B45309", "#BE185D", "var(--panel)"];
   let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return `<span class="avatar" style="background:${colors[h % colors.length]}">${esc(initials(name))}</span>`;
 };
@@ -268,6 +308,23 @@ function confetti(count = 140) {
   }
 }
 
+/* ═════════════════════════ Light / dark theme ════════════════════════ */
+const THEME_KEY = "promptbench.theme";
+const themeButton = () => $("#view-landing [data-theme-toggle]").outerHTML.replace("ml-auto", "");
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $('meta[name="theme-color"]').content = theme === "dark" ? "#121110" : "#F9F8F6";
+  const label = `Switch to ${theme === "dark" ? "light" : "dark"} theme`;
+  $$("[data-theme-toggle]").forEach((b) => { b.title = label; b.setAttribute("aria-label", label); });
+}
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-theme-toggle]")) return;
+  const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  try { localStorage.setItem(THEME_KEY, theme); } catch { /* storage blocked */ }
+  applyTheme(theme);
+});
+applyTheme(document.documentElement.dataset.theme);
+
 /* ═════════════════════════ Synthesized audio ═════════════════════════ */
 const sound = {
   ctx: null,
@@ -291,14 +348,20 @@ const sound = {
     osc.connect(gain).connect(this.ctx.destination);
     osc.start(t); osc.stop(t + dur + .02);
   },
-  join()    { this.tone(523, 0, .1); this.tone(784, .08, .16); },
-  tap()     { this.tone(420, 0, .07, "triangle", .18, 620); },
-  reveal()  { [392, 494, 587].forEach((f, i) => this.tone(f, i * .07, .22, "triangle")); },
-  correct() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, .3 + i * .08, .2)); },
-  wrong()   { this.tone(220, .3, .25, "sawtooth", .07, 140); this.tone(165, .5, .3, "sawtooth", .07, 110); },
+  /** A soft bell: the note plus two quieter, faster-fading overtones. */
+  chime(freq, start = 0, dur = .6, vol = .1) {
+    this.tone(freq, start, dur, "sine", vol);
+    this.tone(freq * 2, start, dur * .6, "sine", vol * .25);
+    this.tone(freq * 3.01, start, dur * .35, "sine", vol * .08);
+  },
+  // No sound plays while a question is open: only in the lobby, at the reveal and at the podium.
+  join()    { this.chime(880, 0, .4); this.chime(1319, .09, .6); },
+  reveal()  { [880, 659, 988].forEach((f, i) => this.chime(f, i * .14, .9, .08)); },
+  correct() { [784, 1175, 988, 1568].forEach((f, i) => this.chime(f, .5 + i * .13, .8)); },
+  wrong()   { [466, 415, 311].forEach((f, i) => this.chime(f, .5 + i * .18, .7, .09)); },
   fanfare() {
-    [[523, 0], [523, .16], [523, .32], [659, .48], [784, .8], [659, 1.04], [784, 1.2]].forEach(([f, t]) => this.tone(f, t, .3, "triangle", .14));
-    [1047, 784, 659, 523].forEach((f) => this.tone(f, 1.45, 1.2, "triangle", .08));
+    [[587, 0], [740, .15], [880, .3], [740, .45], [988, .65], [880, .95], [1175, 1.15]].forEach(([f, t]) => this.chime(f, t, .8, .11));
+    [587, 740, 880, 1175].forEach((f) => this.chime(f, 1.5, 2.4, .06));
   }
 };
 ["pointerdown", "keydown"].forEach((ev) => document.addEventListener(ev, () => sound.unlock(), { passive: true }));
@@ -453,6 +516,17 @@ let host = null;
 const prefs = { ranks: false, auto: false, sound: true, ...store.get(localStorage, "promptbench.prefs", {}) };
 const savePrefs = () => store.set(localStorage, "promptbench.prefs", prefs);
 
+const soundButton = () => `
+  <button type="button" class="btn btn-soft theme-btn sound-btn" data-sound-toggle aria-label="Mute sound" title="Mute sound" aria-pressed="${!prefs.sound}">
+    <svg class="on" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg>
+    <svg class="off" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4zM16 9l6 6M22 9l-6 6"/></svg>
+  </button>`;
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-sound-toggle]")) return;
+  prefs.sound = sound.enabled = !prefs.sound; savePrefs();
+  $$("[data-sound-toggle]").forEach((b) => b.setAttribute("aria-pressed", !prefs.sound));
+});
+
 function joinUrl(pin) {
   const custom = store.get(localStorage, "promptbench.publicUrl", "");
   const url = new URL(custom || location.href);
@@ -487,6 +561,7 @@ function startHost(pin) {
   sound.enabled = prefs.sound;
   store.set(sessionStorage, SESSION_KEY, { role: "host", pin });
   renderHostShell();
+  applyTheme(document.documentElement.dataset.theme);
   showView("host");
   host.timer = setInterval(hostTick, 100);
 }
@@ -497,7 +572,7 @@ function onHostState(m) {
   host.game = m.game;
   host.players = new Map(m.players.map((p) => [p.id, p]));
   host.answers = new Set(m.answered);
-  if (!first && m.players.some((p) => !host.knownPlayers.has(p.id))) sound.join();
+  if (!first && m.game.status === "lobby" && m.players.some((p) => !host.knownPlayers.has(p.id))) sound.join();
   host.knownPlayers = new Set(host.players.keys());
   renderHost();
 }
@@ -506,7 +581,7 @@ const connectedPlayers = () => [...host.players.values()].filter((p) => p.connec
 
 function renderHostShell() {
   $("#view-host").innerHTML = `
-    <header class="sticky top-0 z-30 backdrop-blur border-b" style="border-color:var(--line);background:rgba(249,248,246,.85)">
+    <header class="sticky top-0 z-30 backdrop-blur border-b" style="border-color:var(--line);background:var(--header)">
       <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         <span class="font-head font-extrabold text-lg">Prompt<span style="color:var(--accent)">Bench</span></span>
         <span class="badge mono">PIN ${esc(host.pin)}</span>
@@ -515,7 +590,8 @@ function renderHostShell() {
           <button class="toggle" role="switch" data-act="toggle-ranks" aria-checked="${prefs.ranks}"><span class="track"></span>Main Ranks</button>
           <button class="toggle" role="switch" data-act="toggle-auto" aria-checked="${prefs.auto}"><span class="track"></span>Auto 5s</button>
           <span class="badge mono" id="h-auto" hidden></span>
-          <button class="btn btn-soft btn-sm" data-act="toggle-sound" aria-label="Toggle sound" id="h-sound">${prefs.sound ? "🔊" : "🔇"}</button>
+          ${soundButton()}
+          ${themeButton()}
           <button class="btn btn-soft btn-sm" data-act="qr">QR</button>
           <button class="btn btn-soft btn-sm" data-act="exit">Exit</button>
         </div>
@@ -643,7 +719,7 @@ const revealHTML = (g) => {
       <h3 class="font-bold mb-3">Top 5 standings</h3>
       ${rankTable((g.standings || []).slice(0, 5), answered)}
     </div>
-    <div class="card p-5 mb-4" style="background:linear-gradient(100deg,#FFF7ED,#fff)">
+    <div class="card p-5 mb-4" style="background:linear-gradient(100deg,var(--highlight),var(--card))">
       ${r.fastest ? `
         <div class="flex flex-wrap items-center gap-3">
           <span class="font-head font-extrabold text-lg">⚡ Fastest Correct</span>
@@ -671,7 +747,7 @@ const revealHTML = (g) => {
     <div class="grid sm:grid-cols-2 gap-3">
       ${(steps || [0, 1, 2, 3]).map((i, step) => {
         const ok = steps || i === g.correctIndex;
-        return `<div class="card p-4 flex items-center gap-3 opt-${i}" style="${ok ? "border:2px solid var(--ok);background:#F0FDF4" : "opacity:.55"}">
+        return `<div class="card p-4 flex items-center gap-3 opt-${i}" style="${ok ? "border:2px solid var(--ok);background:var(--ok-bg)" : "opacity:.55"}">
           ${steps ? `<span class="badge mono">Step ${step + 1}</span>` : ""}
           ${sym(i, 40)}<span class="font-semibold flex-1 min-w-0 break-words">${esc(q.options[i])}</span>
           ${!steps && ok ? `<span class="font-extrabold text-xl" style="color:var(--ok)" aria-label="Correct answer">✓</span>` : ""}
@@ -813,7 +889,7 @@ function qrModal() {
       <div class="qr mt-4 w-full max-w-[360px]"><div id="m-qr"></div></div>
       <p class="mono text-4xl font-extrabold tracking-[.14em] mt-3">${esc(host.pin)}</p>
       <p class="mono text-xs muted break-all mt-2" id="m-link"></p>
-      <p class="text-xs mt-2 rounded-lg p-2" id="m-warn" style="background:#FFFBEB;color:#92400E">Phones cannot open this local address. Deploy the page, or enter a public or network URL below.</p>
+      <p class="text-xs mt-2 rounded-lg p-2" id="m-warn" style="background:var(--warn-bg);color:var(--warn-text)">Phones cannot open this local address. Deploy the page, or enter a public or network URL below.</p>
     </div>
     <label class="block mt-4 text-sm font-semibold">Custom public URL (optional)
       <input id="m-url" class="field mt-1 text-sm font-normal" type="url" placeholder="https://your-app.onrender.com/" value="${esc(store.get(localStorage, "promptbench.publicUrl", ""))}" />
@@ -877,7 +953,7 @@ function deckEditor() {
             <div class="flex items-center gap-2">
               <button class="relative btn !p-0" data-e="correct" data-i="${i}" aria-label="${q.type === "order" ? "Set step for" : "Mark correct:"} ${OPTIONS[i].name}">
                 ${sym(i, 40)}
-                ${q.type === "order" && q.order.includes(i) ? `<span class="absolute -top-1 -right-1 w-5 h-5 rounded-full grid place-items-center text-white text-xs border-2 border-white" style="background:var(--ink)">${q.order.indexOf(i) + 1}</span>` : ""}
+                ${q.type === "order" && q.order.includes(i) ? `<span class="absolute -top-1 -right-1 w-5 h-5 rounded-full grid place-items-center text-white text-xs border-2 border-white" style="background:var(--panel)">${q.order.indexOf(i) + 1}</span>` : ""}
                 ${q.type !== "order" && q.correct === i ? `<span class="absolute -top-1 -right-1 w-5 h-5 rounded-full grid place-items-center text-white text-xs border-2 border-white" style="background:var(--ok)">✓</span>` : ""}
               </button>
               <input class="field text-sm !py-2" maxlength="160" data-f="opt" data-i="${i}" value="${esc(o)}" placeholder="${q.type === "order" ? "Step" : "Option"} ${OPTIONS[i].letter}" />
@@ -944,11 +1020,6 @@ const hostActions = {
     const s = host.game?.status;
     host.autoLeft = prefs.auto && (s === "reveal" || s === "leaderboard") ? 5000 : null;
   },
-  "toggle-sound"(el) {
-    prefs.sound = sound.enabled = !prefs.sound; savePrefs();
-    el.textContent = prefs.sound ? "🔊" : "🔇";
-    sound.tap();
-  },
   qr: () => qrModal(),
   async exit() {
     if (!(await confirmModal("End this session?", "Participants will be disconnected.", "End session")) || !host) return;
@@ -1002,9 +1073,10 @@ async function joinSession(e) {
 function startPlayer(pin, { id, name }) {
   uid = id;
   player = { pin, name, game: null, me: null, screen: "", answer: null, receivedAt: 0, soundRound: null };
-  sound.enabled = true;
+  sound.enabled = prefs.sound;
   store.set(sessionStorage, SESSION_KEY, { role: "player", pin });
   renderPlayerShell();
+  applyTheme(document.documentElement.dataset.theme);
   showView("player");
   player.timer = setInterval(playerTick, 100);
 }
@@ -1037,14 +1109,16 @@ function shuffled(list) {
 
 function renderPlayerShell() {
   $("#view-player").innerHTML = `
-    <header class="sticky top-0 z-30 backdrop-blur border-b" style="border-color:var(--line);background:rgba(249,248,246,.9)">
-      <div class="max-w-md mx-auto px-4 py-2.5 flex items-center gap-3">
+    <header class="sticky top-0 z-30 backdrop-blur border-b" style="border-color:var(--line);background:var(--header)">
+      <div class="max-w-md mx-auto px-3 py-2.5 flex items-center gap-2">
         <span id="p-avatar">${avatar(player.name, uid)}</span>
         <div class="min-w-0 flex-1">
           <div class="font-bold text-sm truncate">${esc(player.name)}</div>
-          <div class="mono text-xs muted">PIN ${esc(player.pin)}</div>
+          <div class="mono text-xs muted truncate">PIN ${esc(player.pin)}</div>
         </div>
         <span class="badge mono"><span id="p-score">0</span> pts</span>
+        ${soundButton()}
+        ${themeButton()}
         <button class="btn btn-soft btn-sm" data-act="leave">Leave</button>
       </div>
     </header>
@@ -1139,7 +1213,6 @@ function moveSymbol(symbol, from, to) {
     slots[to] = symbol;
   }
   saveRound(g.roundId);
-  sound.tap();
   $("#p-order").innerHTML = orderBoardHTML();
 }
 
@@ -1212,7 +1285,7 @@ function standingCards(g, me) {
   const ahead = higher.length ? higher[higher.length - 1] : null;
   const top = list.slice(0, 5);
   return `
-    <div class="rounded-[20px] p-5 mt-4 text-white" style="background:var(--ink)">
+    <div class="rounded-[20px] p-5 mt-4 text-white" style="background:var(--panel)">
       <p class="text-xs uppercase tracking-widest opacity-60">Your Standing</p>
       <div class="flex items-end justify-between mt-1">
         <span class="mono text-4xl font-extrabold">#${rank}<span class="text-base opacity-60"> of ${list.length}</span></span>
@@ -1223,7 +1296,7 @@ function standingCards(g, me) {
     <div class="card p-4 mt-4">
       <p class="font-bold text-sm mb-2">Live Top 5</p>
       ${top.map((p) => `
-        <div class="flex items-center gap-3 rounded-xl px-2 py-1.5" style="${p.id === uid ? "background:#FBEDE7;outline:1px solid var(--accent)" : ""}">
+        <div class="flex items-center gap-3 rounded-xl px-2 py-1.5" style="${p.id === uid ? "background:var(--me-bg);outline:1px solid var(--accent)" : ""}">
           <span class="mono font-bold w-6">${rankOf(list, p.s)}</span>${avatar(p.n, p.id)}
           <span class="flex-1 truncate text-sm font-semibold">${esc(p.n)}</span>
           <span class="mono text-sm font-bold">${fmt(p.s)}</span>
@@ -1235,7 +1308,7 @@ function resultHTML(g, me) {
   const r = me.last;
   const ratio = r.answered ? r.elapsedMs / (g.timeLimit * 1000) : 1;
   const speed = ratio <= .25 ? "⚡ Lightning Speed" : ratio <= .6 ? "Fast Response" : "On Time";
-  const [title, color, bg] = r.correct ? ["Correct", "#15803D", "#F0FDF4"] : r.answered ? ["Incorrect", "#B91C1C", "#FEF2F2"] : ["Time's Up", "#92400E", "#FFFBEB"];
+  const [title, color, bg] = r.correct ? ["Correct", "var(--ok-text)", "var(--ok-bg)"] : r.answered ? ["Incorrect", "var(--bad-text)", "var(--bad-bg)"] : ["Time's Up", "var(--warn-text)", "var(--warn-bg)"];
   return `
   <div class="pop">
     <div class="card p-6 text-center" style="background:${bg}">
@@ -1294,7 +1367,6 @@ async function submitAnswer(choice) {
   // Optimistic lock-in: show it immediately, then write.
   p.answer = { choice, elapsedMs: Math.max(0, elapsed) };
   saveRound(g.roundId);
-  sound.tap();
   navigator.vibrate?.(30);
   renderPlayer();
   try {

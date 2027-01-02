@@ -146,6 +146,15 @@
   .sound-btn .off, .sound-btn[aria-pressed="true"] .on { display: none; }
   .sound-btn[aria-pressed="true"] .off { display: block; }
 
+  .media-stage { display: grid; grid-template-columns: 130px 1fr 130px; align-items: center; gap: 16px; }
+  .media-stage .orb { width: 112px; height: 112px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; justify-self: center; color: #fff; background: var(--d); box-shadow: var(--shadow); }
+  .media { position: relative; display: inline-block; max-width: 100%; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); vertical-align: top; }
+  .media img { display: block; height: 36vh; max-width: 100%; object-fit: contain; }
+  .tiles { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); }
+  .tiles i { background: var(--panel); outline: 1px solid var(--line); animation: tileOff .4s ease forwards; }
+  @keyframes tileOff { to { opacity: 0; transform: scale(.6); visibility: hidden; } }
+  @media (max-width: 700px) { .media-stage { grid-template-columns: 1fr 1fr; } .media-stage > .media-slot { grid-column: 1 / -1; grid-row: 1; } }
+
   .confetti { position: fixed; top: -14px; z-index: 50; pointer-events: none; width: 9px; height: 14px; border-radius: 2px; animation: fall linear forwards; }
   @keyframes fall { to { transform: translate3d(var(--dx), 108vh, 0) rotate(var(--rot)); } }
 
@@ -655,6 +664,25 @@ const lobbyHTML = () => `
     </section>
   </div>`;
 
+/** Covers the picture in 25 tiles that drop away in random order over the first 80% of the time limit. */
+const tilesHTML = (g) => {
+  const total = g.timeLimit * 1000, passed = total - g.msLeft; // a redraw or refresh carries on where it was
+  const order = shuffled([...Array(25).keys()]);
+  return `<div class="tiles" aria-hidden="true">${order.map((n) => `<i style="animation-delay:${Math.round(((n + 1) / 25) * total * .8 - passed)}ms"></i>`).join("")}</div>`;
+};
+
+const mediaQuestionHTML = (g, q) => `
+  <div class="card px-6 py-4 text-center">
+    <h2 class="text-2xl md:text-3xl font-bold leading-snug break-words">${esc(q.text)}</h2>
+  </div>
+  <div class="media-stage mt-4">
+    <div class="orb"><span class="mono text-3xl font-extrabold" id="h-time">${g.timeLimit}s</span></div>
+    <div class="media-slot text-center min-w-0">
+      <div class="media"><img src="${esc(q.image)}" alt="Question image" />${q.tiles ? tilesHTML(g) : ""}</div>
+    </div>
+    <div class="orb"><span class="mono text-2xl font-extrabold" id="h-answers">0 / 0</span><span class="text-xs font-semibold">answered</span></div>
+  </div>`;
+
 const questionHTML = (g) => {
   const q = deck[g.questionIndex];
   if (!q) return `<p class="card p-6">This question is no longer in the deck. Use Exit and start a new session.</p>`;
@@ -662,17 +690,17 @@ const questionHTML = (g) => {
   <div class="pop">
     <div class="flex flex-wrap items-center gap-3 mb-3">
       <span class="badge mono">Q ${g.questionIndex + 1} / ${g.totalQuestions}</span>
-      <span class="badge"><span class="mono" id="h-answers">0 / 0</span> answered</span>
+      ${q.image ? "" : `<span class="badge"><span class="mono" id="h-answers">0 / 0</span> answered</span>`}
       ${q.type === "order" ? `<span class="badge">Step order</span>` : ""}
-      <span class="ml-auto mono text-3xl font-extrabold" id="h-time">${g.timeLimit}s</span>
-      <button class="btn btn-ink btn-sm" data-act="reveal">Reveal Early</button>
+      ${q.image ? "" : `<span class="ml-auto mono text-3xl font-extrabold" id="h-time">${g.timeLimit}s</span>`}
+      <button class="btn btn-ink btn-sm ${q.image ? "ml-auto" : ""}" data-act="reveal">Reveal Early</button>
     </div>
     <div class="bar" id="h-bar"><i></i></div>
+    ${q.image ? `<div class="mt-4">${mediaQuestionHTML(g, q)}</div>` : `
     <div class="card p-8 md:p-12 mt-5 text-center">
       <h2 class="text-2xl md:text-4xl font-bold leading-snug break-words">${esc(q.text)}</h2>
-      ${q.image ? `<img src="${esc(q.image)}" alt="Question image" class="mx-auto mt-4 max-h-[26vh] max-w-full rounded-xl" />` : ""}
-    </div>
-    <div class="grid sm:grid-cols-2 gap-4 mt-5">
+    </div>`}
+    <div class="grid sm:grid-cols-2 gap-4 mt-4">
       ${q.options.map((o, i) => `
         <div class="card p-5 flex items-center gap-4 opt-${i}" style="border-left:6px solid var(--opt)">
           ${sym(i, 52)}<span class="text-lg md:text-xl font-semibold break-words min-w-0">${esc(o)}</span>
@@ -730,7 +758,7 @@ const revealHTML = (g) => {
         </div>` : `<p class="font-semibold">No correct answers this round.</p>`}
     </div>
     <h2 class="text-xl md:text-2xl font-bold mb-4 break-words">${esc(q.text)}</h2>
-    ${q.image ? `<img src="${esc(q.image)}" alt="Question image" class="max-h-[24vh] max-w-full rounded-xl mb-4" />` : ""}
+    ${q.image ? `<img src="${esc(q.image)}" alt="Question image" class="mx-auto max-h-[32vh] max-w-full rounded-xl mb-4" />` : ""}
     <div class="card p-5 mb-4">
       <p class="muted text-xs uppercase tracking-widest mb-3">${steps ? "Players who placed each step correctly" : "Response distribution"}</p>
       <div class="grid grid-cols-4 gap-4 items-end" style="height:220px">
@@ -968,6 +996,7 @@ function deckEditor() {
           ${q.image ? `<img src="${esc(q.image)}" alt="" class="h-20 max-w-[160px] object-contain rounded-lg border" style="border-color:var(--line)" />` : ""}
           <label class="btn btn-soft btn-sm">${q.image ? "Change image" : "+ Add image"}<input type="file" accept="image/*" class="sr-only" data-image /></label>
           ${q.image ? `<button class="btn btn-soft btn-sm" data-e="remove-image">Remove image</button>` : ""}
+          ${q.image ? `<label class="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" data-tiles ${q.tiles ? "checked" : ""} /> Uncover tile by tile</label>` : ""}
         </div>
         <div class="grid sm:grid-cols-2 gap-2 mt-2">
           ${q.options.map((o, i) => `
@@ -990,6 +1019,7 @@ function deckEditor() {
     else q[f] = e.target.value;
   });
   m.addEventListener("change", async (e) => {
+    if (e.target.matches("[data-tiles]")) draft[e.target.closest("[data-q]").dataset.q].tiles = e.target.checked;
     if (!e.target.matches("[data-image]") || !e.target.files[0]) return;
     const q = draft[e.target.closest("[data-q]").dataset.q];
     try { q.image = await shrinkImage(e.target.files[0]); draw(); }
@@ -1024,7 +1054,7 @@ function deckEditor() {
       if (unsorted >= 0) return toast(`Question ${unsorted + 1}: click all four symbols to set the step order.`, "error");
       deck = draft.map((q) => ({
         text: q.text.trim(), options: q.options.map((o) => o.trim()), time: clampTime(q.time),
-        ...(q.image && { image: q.image }),
+        ...(q.image && { image: q.image, tiles: !!q.tiles }),
         ...(q.type === "order" ? { type: "order", order: q.order } : { correct: q.correct })
       }));
       let stored = true;

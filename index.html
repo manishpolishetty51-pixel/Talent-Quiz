@@ -357,8 +357,8 @@ const sound = {
   // No sound plays while a question is open: only in the lobby, at the reveal and at the podium.
   join()    { this.chime(880, 0, .4); this.chime(1319, .09, .6); },
   reveal()  { [880, 659, 988].forEach((f, i) => this.chime(f, i * .14, .9, .08)); },
-  correct() { [784, 1175, 988, 1568].forEach((f, i) => this.chime(f, .5 + i * .13, .8)); },
-  wrong()   { [466, 415, 311].forEach((f, i) => this.chime(f, .5 + i * .18, .7, .09)); },
+  correct() { [784, 988, 1175, 1568].forEach((f, i) => this.chime(f, i * .09, i === 3 ? 1 : .35, .13)); }, // quick bright climb
+  wrong()   { this.tone(196, 0, .22, "square", .07); this.tone(147, .26, .55, "square", .07, 98); }, // low two-part buzzer
   fanfare() {
     [[587, 0], [740, .15], [880, .3], [740, .45], [988, .65], [880, .95], [1175, 1.15]].forEach(([f, t]) => this.chime(f, t, .8, .11));
     [587, 740, 880, 1175].forEach((f) => this.chime(f, 1.5, 2.4, .06));
@@ -1144,7 +1144,7 @@ function renderPlayer() {
       stage.innerHTML = resultHTML(g, me);
       if (player.soundRound !== g.roundId) {
         player.soundRound = g.roundId;
-        sound.reveal(); me.last.correct ? sound.correct() : sound.wrong();
+        me.last.correct ? sound.correct() : sound.wrong();
       }
     } else {
       const inRound = (g.standings || []).some((p) => p.id === uid);
